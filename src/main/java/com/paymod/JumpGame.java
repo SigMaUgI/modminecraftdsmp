@@ -6,35 +6,45 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 
-/** /paygames: top-left "25M$" icon; a 24M-26M payment starts 25 cooldown-limited jumping jacks in locked third person. */
+/** Pay games: $25M = 25 jumping jacks. Locked front-facing third person, 2.5s cooldown between jumps. */
 public final class JumpGame {
-    public static boolean enabled = false;
     public static boolean active = false;
 
     private static final int GOAL = 25;
     private static final long COOLDOWN = 2500;
     private static int jumps;
-    private static long cooldownUntil, lastJump, doneAt;
+    private static long cooldownUntil, lastJump, startAt, doneAt;
     private static boolean wasGround;
-    private static float lockYaw, lockPitch = 12f;
+    private static float lockYaw;
+    private static final float LOCK_PITCH = 12f;
     private static CameraType prevCamera;
+    private static String donor = "";
+    private static long amount;
 
     private JumpGame() {}
 
-    public static void start() {
+    public static boolean begin(String user, long amt) {
         Minecraft mc = Minecraft.getInstance();
-        if (!enabled || active || mc.player == null) return;
+        if (active || mc.player == null) return false;
         active = true;
         jumps = 0;
         cooldownUntil = 0;
         lastJump = 0;
+        doneAt = 0;
+        startAt = System.currentTimeMillis();
+        donor = user;
+        amount = amt;
         prevCamera = mc.options.getCameraType();
         mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
         lockYaw = mc.player.getYRot();
         wasGround = mc.player.onGround();
         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f));
+        return true;
     }
+
+    public static void abort() { if (active) finish(false); }
 
     private static void finish(boolean success) {
         Minecraft mc = Minecraft.getInstance();
@@ -44,6 +54,7 @@ public final class JumpGame {
             doneAt = System.currentTimeMillis();
             mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 1f));
         }
+        PayGames.ended(success);
     }
 
     /** Called at the START of every client tick. */
@@ -52,9 +63,9 @@ public final class JumpGame {
         var p = mc.player;
         if (p == null) { finish(false); return; }
         p.setYRot(lockYaw);
-        p.setXRot(lockPitch);
+        p.setXRot(LOCK_PITCH);
         p.yRotO = lockYaw;
-        p.xRotO = lockPitch;
+        p.xRotO = LOCK_PITCH;
         var o = mc.options;
         o.keyUp.setDown(false);
         o.keyDown.setDown(false);
@@ -68,74 +79,81 @@ public final class JumpGame {
             jumps++;
             lastJump = now;
             cooldownUntil = now + COOLDOWN;
-            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1f + jumps * 0.02f));
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.8f + jumps * 0.03f));
             if (jumps >= GOAL) finish(true);
         }
         wasGround = ground;
     }
 
-    // ---------------------------------------------------------------- drawing
+    // ------------------------------------------------------------------ drawing
 
-    private static void line(GuiGraphicsExtractor g, float x1, float y1, float x2, float y2, int th, int c) {
-        int steps = (int) Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
-        steps = Math.max(1, steps);
-        for (int i = 0; i <= steps; i++) {
-            int x = Math.round(x1 + (x2 - x1) * i / steps);
-            int y = Math.round(y1 + (y2 - y1) * i / steps);
-            g.fill(x, y, x + th, y + th, c);
-        }
+    private static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h, int border) {
+        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, border);
+        g.fillGradient(x, y, x + w, y + h, 0xE0201838, 0xE00A0614);
+        g.fill(x, y, x + w, y + 1, 0x40FFFFFF);
     }
 
-    /** open: 0 = arms/legs together, 1 = arms up, legs apart. cx = center x, top = top y. */
-    private static void jack(GuiGraphicsExtractor g, float cx, float top, float s, float open, int color, int th) {
-        float hop = -open * 4 * s / 2f;
-        float y = top + hop;
-        int hs = Math.max(4, (int) (9 * s));
-        g.fill((int) (cx - hs / 2f), (int) y, (int) (cx + hs / 2f), (int) (y + hs), color);
-        float neck = y + hs, shoulder = neck + 2 * s, hip = neck + 16 * s;
-        line(g, cx, neck, cx, hip, th, color);
-        double armA = Math.toRadians(20 + 140 * open);
-        double legA = Math.toRadians(6 + 28 * open);
-        float armL = 13 * s, legL = 18 * s;
-        for (int d = -1; d <= 1; d += 2) {
-            line(g, cx, shoulder, (float) (cx + d * Math.sin(armA) * armL), (float) (shoulder + Math.cos(armA) * armL), th, color);
-            line(g, cx, hip, (float) (cx + d * Math.sin(legA) * legL), (float) (hip + Math.cos(legA) * legL), th, color);
-        }
+    public static void drawIcon(GuiGraphicsExtractor g, int x, int y) {
+        Font f = Minecraft.getInstance().font;
+        long now = System.currentTimeMillis();
+        panel(g, x, y, 128, 44, 0xFFFFD700);
+        float open = (float) ((Math.sin(now / 260.0) + 1) / 2);
+        Doll.draw(g, x + 18, y + 3, 1.15f, open);
+        Money.text(g, f, "$25M", x + 40, y + 5, 1.3f, Money.GREEN);
+        g.text(f, "= 25 jumping", x + 40, y + 19, 0xFFFFFFFF, true);
+        g.text(f, "jacks", x + 40, y + 29, 0xFFFFFFFF, true);
     }
 
     public static void render(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         Font f = mc.font;
         long now = System.currentTimeMillis();
-
-        if (enabled && !active) {
-            float open = (float) ((Math.sin(now / 220.0) + 1) / 2);
-            g.fill(4, 4, 80, 38, 0xA0000000);
-            jack(g, 20, 7, 0.8f, open, Rainbow.at(0), 2);
-            Rainbow.draw(g, f, "25M$", 42, 15, 1.4f);
-        }
+        int W = g.guiWidth(), H = g.guiHeight();
 
         if (active) {
-            int W = g.guiWidth(), H = g.guiHeight();
             long since = now - lastJump;
-            float open = lastJump == 0 ? 0 : (since < 650 ? (float) Math.sin(Math.PI * since / 650.0) : 0);
-            int bx = W - 110, by = H / 2 - 70;
-            g.fill(bx - 8, by - 8, bx + 100, by + 140, 0xB0000000);
-            jack(g, bx + 46, by + 22, 2.2f, open, Rainbow.at((int) (now / 60)), 4);
-            Rainbow.drawCentered(g, f, "JUMPING JACKS", bx + 46, by - 2, 0.9f);
-            Rainbow.drawCentered(g, f, jumps + " / " + GOAL, bx + 46, by + 100, 1.8f);
+            float open = lastJump == 0 ? 0 : (since < 700 ? (float) Math.sin(Math.PI * since / 700.0) : 0);
+            int pw = 166, ph = 208;
+            int px = W - pw - 12, py = H / 2 - ph / 2;
+            panel(g, px, py, pw, ph, 0xFFFFD700);
+            Money.centered(g, f, "JUMPING JACKS", px + pw / 2, py + 8, 1.2f, 0xFFFFD700);
+            Doll.draw(g, px + pw / 2f, py + 26, 3f, open);
+
+            // 25 segment progress bar
+            int cellW = 5, gap = 1, bx = px + (pw - (GOAL * (cellW + gap) - gap)) / 2, by = py + 130;
+            for (int i = 0; i < GOAL; i++) {
+                int c = i < jumps ? 0xFF55FF55 : 0xFF2A2A3A;
+                g.fill(bx + i * (cellW + gap), by, bx + i * (cellW + gap) + cellW, by + 10, c);
+            }
+            Money.centered(g, f, jumps + " / " + GOAL, px + pw / 2, py + 148, 1.8f, 0xFFFFFFFF);
+
             long left = Math.max(0, cooldownUntil - now);
-            int bw = 90;
-            g.fill(bx + 1, by + 122, bx + 1 + bw, by + 130, 0xFF222222);
-            g.fill(bx + 1, by + 122, bx + 1 + (int) (bw * (1 - left / (double) COOLDOWN)), by + 130,
+            int bw = pw - 20;
+            g.fill(px + 10, py + 176, px + 10 + bw, py + 184, 0xFF222233);
+            g.fill(px + 10, py + 176, px + 10 + (int) (bw * (1 - left / (double) COOLDOWN)), py + 184,
                 left > 0 ? 0xFFFF5555 : 0xFF55FF55);
-            g.centeredText(f, left > 0 ? String.format("wait %.1fs", left / 1000.0) : "JUMP!", bx + 46, by + 113, 0xFFFFFFFF);
-            g.fill(0, 0, W, 3, Rainbow.at(0));
-            g.fill(0, H - 3, W, H, Rainbow.at(10));
+            g.centeredText(f, left > 0 ? String.format("wait %.1fs", left / 1000.0) : "JUMP!", px + pw / 2, py + 190,
+                left > 0 ? 0xFFFFAAAA : 0xFF55FF55);
+
+            long intro = now - startAt;
+            if (intro < 3200) {
+                int a = (int) (255 * Math.min(1.0, (3200 - intro) / 900.0));
+                int col = (a << 24) | 0xFFFFFF;
+                Money.centered(g, f, "JUMPING JACK CHALLENGE", W / 2, H / 4, 3f, (a << 24) | 0xFFD700);
+                g.centeredText(f, donor + " paid you", W / 2, H / 4 + 32, col);
+                Money.drawCentered(g, f, amount, W / 2, H / 4 + 44, 2f, col);
+            }
         }
 
-        if (now - doneAt < 3500 && doneAt != 0) {
-            Rainbow.drawCentered(g, f, "COMPLETE!", g.guiWidth() / 2, g.guiHeight() / 3, 4f);
+        if (doneAt != 0 && now - doneAt < 4000) {
+            Money.centered(g, f, "COMPLETE!", W / 2, H / 3, 4f, 0xFF55FF55);
+            double t = (now - doneAt) / 1000.0;
+            for (int i = 0; i < 100; i++) {
+                long s = i * 2654435761L;
+                int cx = (int) (Math.abs(s) % W);
+                int cy = (int) (Math.abs(s >> 8) % (H / 3) + t * (70 + (i % 7) * 25)) - 20;
+                if (cy < H) g.fill(cx, cy, cx + 3, cy + 3, 0xFF000000 | Mth.hsvToRgb((i * 0.07f) % 1f, 0.8f, 1f));
+            }
         }
     }
 }

@@ -60,7 +60,10 @@ public final class TextStore {
         }
     }
 
+    public static void clearAll() { texts.clear(); save(); }
+
     public static void render(GuiGraphicsExtractor g) {
+        if (!Config.d.textsVisible) return;
         int W = g.guiWidth(), H = g.guiHeight();
         for (Placed p : texts) drawLines(g, p.lines, (int) (p.fx * W), (int) (p.fy * H));
     }

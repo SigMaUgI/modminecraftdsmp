@@ -26,6 +26,7 @@ public final class Toasts {
     public static void add(String user, long amount) {
         int t = tier(amount);
         ACTIVE.add(new Toast(user, amount, System.currentTimeMillis(), t));
+        if (!Config.d.toastSound) return;
         var mc = Minecraft.getInstance();
         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 0.8f + t * 0.2f));
         if (t >= 3) mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f));
@@ -57,9 +58,10 @@ public final class Toasts {
 
     private static void drawToast(GuiGraphicsExtractor g, Font f, Toast t, int x, int y, int w, int h, long now) {
         int border = switch (t.tier) {
-            case 1 -> 0xFFFFD700;
-            case 2 -> 0xFF4AEDD9;
-            default -> Rainbow.color(now / 1200.0);
+            case 1 -> 0xFFFFD700;   // gold
+            case 2 -> 0xFF4AEDD9;   // diamond
+            case 3 -> 0xFFB44CFF;   // netherite-ish purple
+            default -> 0xFFFF4DA6;  // hot pink
         };
         g.fill(x - 2, y - 2, x + w + 2, y + h + 2, border);
         g.fillGradient(x, y, x + w, y + h, 0xF0181028, 0xF00A0610);
@@ -81,17 +83,8 @@ public final class Toasts {
         Heads.draw(g, t.user, x + 6, y + 6, head);
         int tx = x + head + 14;
         String title = t.tier >= 4 ? "MEGA DONATION!!" : t.tier >= 3 ? "HUGE DONATION!" : "NEW DONATION!";
-        Rainbow.draw(g, f, title, tx, y + 5, 0.9f);
+        g.text(f, title, tx, y + 5, border, true);
         g.text(f, t.user, tx, y + 17, 0xFFFFFFFF, true);
-        float s = 1.4f + t.tier * 0.1f;
-        String amt = "$" + Donations.fmt(t.amount);
-        if (t.tier >= 3) Rainbow.draw(g, f, amt, tx, y + 29, s);
-        else {
-            g.pose().pushMatrix();
-            g.pose().translate(tx, y + 29);
-            g.pose().scale(s, s);
-            g.text(f, amt, 0, 0, t.tier == 2 ? 0xFF4AEDD9 : 0xFFFFD700, true);
-            g.pose().popMatrix();
-        }
+        Money.draw(g, f, t.amount, tx, y + 29, 1.4f + t.tier * 0.1f, 0xFFFFFFFF);
     }
 }

@@ -17,13 +17,14 @@ public class PodiumScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
         g.fillGradient(0, 0, width, height, 0xE0100C30, 0xF0000000);
         long now = System.currentTimeMillis();
+        Fx.aurora(g, width, height, now);
         for (int i = 0; i < 40; i++) {
             long s = i * 104729L;
             int sx = (int) (Math.abs(s * 31) % width);
             int sy = (int) ((Math.abs(s * 17) + now / (20 + i % 5 * 6)) % height);
             g.fill(sx, sy, sx + 2, sy + 2, 0x66FFFFFF);
         }
-        Rainbow.drawCentered(g, font, "TOP DONATORS", width / 2, 12, 2.5f);
+        Money.centered(g, font, "TOP DONATORS", width / 2, 12, 2.5f, 0xFFFFD700);
 
         List<Map.Entry<String, Long>> top = Donations.top(3);
         int bs = Math.max(16, Math.min(32, (height - 170) / 4));
@@ -38,6 +39,8 @@ public class PodiumScreen extends Screen {
         String[] labels = {"1ST", "2ND", "3RD"};
 
         g.fill(width / 2 - gap * 2, base, width / 2 + gap * 2, base + 2, 0xFF555555);
+        g.fillGradient(width / 2 - 26, 40, width / 2 + 26, base, 0x00FFD700, 0x30FFD700);
+        Fx.sparkles(g, width / 2 - gap * 2, 40, gap * 4, base - 40, 40, now);
 
         for (int slot = 0; slot < 3; slot++) {
             int place = order[slot];
@@ -55,7 +58,6 @@ public class PodiumScreen extends Screen {
             int topY = base - n * bs;
             boolean has = place < top.size();
             String name = has ? top.get(place).getKey() : "???";
-            String total = has ? "$" + Donations.fmt(top.get(place).getValue()) : "-";
 
             int hs = 28;
             int bob = (int) (Math.sin(now / 300.0 + place) * 3);
@@ -70,7 +72,8 @@ public class PodiumScreen extends Screen {
                 g.fill(cx + 6, cy, cx + 10, cy + 4, 0xFFFFD700);
             }
             int ty = hy - 12;
-            Rainbow.drawCentered(g, font, total, cx, ty, 1.2f);
+            if (has) Money.drawCentered(g, font, top.get(place).getValue(), cx, ty, 1.2f, 0xFFFFFFFF);
+            else g.centeredText(font, "-", cx, ty, 0xFF888888);
             g.centeredText(font, name, cx, ty - 11, colors[place]);
             g.centeredText(font, labels[place], cx, ty - 22, colors[place]);
         }

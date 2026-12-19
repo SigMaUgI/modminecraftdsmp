@@ -20,7 +20,7 @@ public class PlaceScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
-        Rainbow.drawCentered(g, font, "Left-click to place your text  (Esc = cancel)", width / 2, 12, 1f);
+        g.centeredText(font, "Left-click to place your text  (Esc = cancel)", width / 2, 12, 0xFFFFFFFF);
         TextStore.drawLines(g, lines, mx, my);
     }
 

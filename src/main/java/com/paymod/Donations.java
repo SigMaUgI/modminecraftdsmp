@@ -13,9 +13,12 @@ public final class Donations {
     /** Matches "Steve paid you $1.5M", "Steve paid you 2,000,000", "Steve paid you 500k". */
     private static final Pattern P = Pattern.compile(
         "([A-Za-z0-9_]{3,16}) paid you \\$?([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*([kKmMbB])?");
+    private static final Pattern AMT = Pattern.compile("^\\$?([0-9][0-9,]*(?:\\.[0-9]+)?)([kKmMbB]?)$");
     private static final Gson GSON = new Gson();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("paymod_totals.json");
     private static Map<String, Long> totals = new HashMap<>();
+
+    public record Pay(String user, long amount) {}
 
     private Donations() {}
 
@@ -32,26 +35,45 @@ public final class Donations {
         try { Files.writeString(FILE, GSON.toJson(totals)); } catch (Exception ignored) {}
     }
 
-    public static void onMessage(String raw) {
+    private static long mult(String suffix) {
+        if (suffix == null || suffix.isEmpty()) return 1;
+        return switch (suffix.toLowerCase()) { case "k" -> 1_000L; case "m" -> 1_000_000L; case "b" -> 1_000_000_000L; default -> 1L; };
+    }
+
+    /** Returns the payment in a chat line, or null. */
+    public static Pay match(String raw) {
         Matcher m = P.matcher(raw);
-        if (!m.find()) return;
+        if (!m.find()) return null;
         try {
             double n = Double.parseDouble(m.group(2).replace(",", ""));
-            String s = m.group(3);
-            double mult = s == null ? 1 : switch (s.toLowerCase()) {
-                case "k" -> 1e3; case "m" -> 1e6; case "b" -> 1e9; default -> 1;
-            };
-            handle(m.group(1), (long) (n * mult));
-        } catch (NumberFormatException ignored) {}
+            return new Pay(m.group(1), (long) (n * mult(m.group(3))));
+        } catch (NumberFormatException e) { return null; }
+    }
+
+    /** "2m", "1.5k", "1,000,000" -> number, or -1 if it can't be understood. */
+    public static long parseAmount(String s) {
+        Matcher m = AMT.matcher(s.trim());
+        if (!m.matches()) return -1;
+        try { return (long) (Double.parseDouble(m.group(1).replace(",", "")) * mult(m.group(2))); }
+        catch (NumberFormatException e) { return -1; }
+    }
+
+    public static void onMessage(String raw) {
+        Pay p = match(raw);
+        if (p != null) handle(p.user(), p.amount());
     }
 
     public static void handle(String user, long amount) {
         totals.merge(user, amount, Long::sum);
         save();
         Heads.remember(user);
-        if (amount >= 1_000_000L) Toasts.add(user, amount);
-        if (amount >= 24_000_000L && amount <= 26_000_000L) JumpGame.start();
+        if (Config.d.toasts && amount >= Config.d.minToast) Toasts.add(user, amount);
+        if (amount >= 24_000_000L && amount <= 26_000_000L) PayGames.offer("jump", user, amount, false);
+        else if (amount >= 99_000_000L && amount <= 101_000_000L) PayGames.offer("build", user, amount, false);
+        Pet.react(user, amount);
     }
+
+    public static void resetTotals() { totals.clear(); save(); }
 
     public static List<Map.Entry<String, Long>> top(int n) {
         return totals.entrySet().stream()
@@ -68,7 +90,6 @@ public final class Donations {
 
     private static String trim(double d) {
         String s = String.format(Locale.ROOT, "%.2f", d);
-        s = s.replaceAll("0+$", "").replaceAll("\\.$", "");
-        return s;
+        return s.replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 }
