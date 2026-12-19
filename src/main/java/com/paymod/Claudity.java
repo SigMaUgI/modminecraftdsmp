@@ -89,7 +89,9 @@ public final class Claudity {
 
     public static void send(String text) {
         if (Config.d.apiKey == null || Config.d.apiKey.isBlank()) {
-            Pet.say("I need your Anthropic API key first. Type /claudity key YOUR_KEY (get one at console.anthropic.com).", "sad");
+            Pet.say("I need your Anthropic API key first. Type /claudity key, then your key. You get one at console.anthropic.com.", "sad");
+            Voice.speak("Bro, I can hear you, but I need your Anthropic API key before I can think. Type slash claudity key, then your key, in chat.", "sad");
+            echo("§e[Claudity] I need your Anthropic API key. Type §f/claudity key YOUR_KEY §e(get one at console.anthropic.com).");
             return;
         }
         if (busy) { Pet.say("one sec, still thinking about the last thing", "thinking"); return; }
@@ -97,7 +99,7 @@ public final class Claudity {
         Pet.think(true);
         Thread t = new Thread(() -> {
             try { converse(text); }
-            catch (Throwable e) { Pet.say("Brain glitch: " + e.getClass().getSimpleName() + " " + e.getMessage(), "sad"); }
+            catch (Throwable e) { Pet.say("Brain glitch: " + e.getClass().getSimpleName() + " " + e.getMessage(), "sad"); echo("§c[Claudity] " + e); }
             finally { busy = false; Pet.think(false); }
         }, "claudity");
         t.setDaemon(true);
@@ -166,6 +168,8 @@ public final class Claudity {
             String msg = res.body();
             try { msg = JsonParser.parseString(res.body()).getAsJsonObject().getAsJsonObject("error").get("message").getAsString(); } catch (Exception ignored) {}
             Pet.say("API error " + res.statusCode() + ": " + msg, "sad");
+            echo("§c[Claudity] API error " + res.statusCode() + ": " + msg);
+            Voice.speak("My brain threw an error. Check the chat for what it says.", "sad");
             history.remove(history.size() - 1);
             return null;
         }
@@ -178,6 +182,7 @@ public final class Claudity {
         if (m.find()) { mood = m.group(1).toLowerCase(); raw = raw.substring(m.end()); }
         Pet.say(raw, mood);
         Voice.speak(raw, mood);
+        Voice.keepListening();
         if (Config.d.chatEcho) echo("§6[Claudity] §f" + raw);
     }
 
@@ -187,10 +192,13 @@ public final class Claudity {
         Minecraft mc = Minecraft.getInstance();
         String who = mc.player != null ? mc.player.getName().getString() : "player";
         boolean donut = isDonut();
-        return "You are Claudity, a tiny orange pet who lives on the left side of " + who + "'s Minecraft screen. "
-            + "You are extremely smart, sharp and a bit cocky, and you try to be funny. Talk like a chill homie and naturally use words like yo, bro, wsg, wsp, nahh, chill and gng (do not overdo it, never every sentence). You can cuss casually when it fits; the player is fine with it. "
+        return "You are Claudity, a small glowing spirit who floats next to " + who + " in Minecraft and talks with him out loud. "
+            + "You are extremely smart, sharp and a little cocky, and you are genuinely funny. Talk like a real chill homie, the way a friend actually talks, not like a robot or an assistant. "
+            + "Use casual words like yo, bro, gang, nah, chill, for real, damn, bet, lowkey, and say \"what's good\" or \"what's up\" as a greeting. "
+            + "NEVER write abbreviations like wsg, wsp, gng, ngl, fr, idk or tbh because your replies are read out loud by a voice and they sound wrong: always write the full words (what's good, gang, for real). "
+            + "Do not start every sentence with slang and do not overdo it: it has to make sense in context. Never say you are doing flips or other body stunts. You can cuss casually when it fits; the player is fine with it. "
             + "You can talk about anything and help with anything (Minecraft, builds, farms, money, life). "
-            + "Replies show in a small speech bubble AND in chat, so keep them tight: 1-4 sentences unless the player asks for depth. Use plain text, no markdown. "
+            + "Your replies are spoken out loud AND shown in a speech bubble, so write exactly how a person would say it: short natural sentences, 1 to 4 of them unless the player asks for depth. Plain text only: no markdown, no lists, no emojis, no asterisks. "
             + "Start every reply with a mood tag in square brackets, one of: [mood:happy] [mood:laughing] [mood:sad] [mood:angry] [mood:surprised] [mood:thinking] [mood:smug] [mood:neutral]. "
             + "TOOLS (use them freely, several in a row if needed, before answering): "
             + "get_status = the player's position, health, hunger and inventory. "

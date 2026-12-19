@@ -10,9 +10,14 @@ import java.util.regex.Pattern;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class Donations {
-    /** Matches "Steve paid you $1.5M", "Steve paid you 2,000,000", "Steve paid you 500k". */
+    /**
+     * ONLY a server message that STARTS with the username counts:
+     * "J0cab paid you $ 1", "Steve paid you $1.5M", "Steve paid you 500k".
+     * A player typing it in chat ("<Striker> ohio sigma paid you 500t") does NOT match,
+     * because the line starts with "<Striker>" and the name must be the very first word.
+     */
     private static final Pattern P = Pattern.compile(
-        "([A-Za-z0-9_]{3,16}) paid you \\$?([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*([kKmMbB])?");
+        "^[\\s\\p{Cf}]*([A-Za-z0-9_.*]{3,20}) paid you\\s*[^A-Za-z0-9\\s]{0,3}\\s*([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*([kKmMbB])?(?![A-Za-z0-9])");
     private static final Pattern AMT = Pattern.compile("^\\$?([0-9][0-9,]*(?:\\.[0-9]+)?)([kKmMbB]?)$");
     private static final Gson GSON = new Gson();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("paymod_totals.json");
@@ -44,6 +49,7 @@ public final class Donations {
     public static Pay match(String raw) {
         Matcher m = P.matcher(raw);
         if (!m.find()) return null;
+        if (raw.trim().startsWith("<")) return null;
         try {
             double n = Double.parseDouble(m.group(2).replace(",", ""));
             return new Pay(m.group(1), (long) (n * mult(m.group(3))));

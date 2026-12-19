@@ -4,7 +4,7 @@ plugins {
 }
 
 version = project.mod_version
-base { archivesName = project.archives_base_name }
+base { archivesName = 'utilities-dsmp' }
 
 repositories { }
 
@@ -50,11 +50,11 @@ tasks.register('apiProbe') {
             'net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper',
             'net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper',
             'net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents',
-            'net.minecraft.client.gui.screens.inventory.InventoryScreen', 'net.minecraft.network.chat.ClickEvent$RunCommand', 'net.minecraft.network.chat.HoverEvent$ShowText', 'net.minecraft.network.chat.Style', 'net.minecraft.client.multiplayer.MultiPlayerGameMode', 'net.minecraft.world.phys.BlockHitResult', 'net.minecraft.world.entity.player.Player', 'net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents', 'net.minecraft.client.gui.Gui', 'net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl', 'net.minecraft.network.Connection', 'net.minecraft.world.entity.Entity', 'net.minecraft.world.entity.player.Inventory', 'net.minecraft.client.multiplayer.ClientLevel', 'net.minecraft.world.level.Level'
+            'net.minecraft.client.gui.screens.inventory.InventoryScreen', 'net.minecraft.network.chat.ClickEvent$RunCommand', 'net.minecraft.network.chat.HoverEvent$ShowText', 'net.minecraft.network.chat.Style', 'net.minecraft.client.multiplayer.MultiPlayerGameMode', 'net.minecraft.world.phys.BlockHitResult', 'net.minecraft.world.entity.player.Player', 'net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents', 'net.minecraft.client.gui.Gui', 'net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl', 'net.minecraft.network.Connection', 'net.minecraft.world.entity.Entity', 'net.minecraft.world.entity.player.Inventory', 'net.minecraft.client.multiplayer.ClientLevel', 'net.minecraft.world.level.Level', 'net.minecraft.client.model.HumanoidModel', 'net.minecraft.client.model.player.PlayerModel', 'net.minecraft.client.model.geom.ModelPart', 'net.minecraft.client.renderer.entity.state.AvatarRenderState', 'net.minecraft.client.renderer.entity.state.EntityRenderState', 'net.minecraft.world.entity.EntityType', 'net.minecraft.client.gui.components.events.ContainerEventHandler', 'net.minecraft.client.gui.components.AbstractWidget', 'net.minecraft.client.gui.components.AbstractButton', 'net.minecraft.world.entity.LivingEntity'
         ]
         classes.each { c ->
             try {
-                def p = new ProcessBuilder(javap, '-public', '-cp', cpStr, c).redirectErrorStream(true).start()
+                def p = new ProcessBuilder(javap, '-protected', '-cp', cpStr, c).redirectErrorStream(true).start()
                 def txt = p.inputStream.text; p.waitFor()
                 sb << "===== ${c}\n" << txt.readLines().take(260).join('\n') << '\n'
             } catch (Exception e) { sb << "===== ${c} FAILED ${e}\n" }

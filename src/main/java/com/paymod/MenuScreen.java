@@ -5,7 +5,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -17,9 +17,9 @@ import net.minecraft.world.item.Items;
 public class MenuScreen extends Screen {
     private record Row(int x, int y, int w, int h, String label, Runnable act, BooleanSupplier on, String desc) {}
 
-    private static final String[] TABS = {"Donations", "Texts", "Pay Games", "Claudity", "Voice", "Settings"};
+    private static final String[] TABS = {"Donations", "Texts", "Pay Games", "Settings"};
     private static final net.minecraft.world.item.Item[] ICONS =
-        {Items.GOLD_INGOT, Items.NAME_TAG, Items.RABBIT_FOOT, Items.ENDER_EYE, Items.NOTE_BLOCK, Items.COMPARATOR};
+        {Items.GOLD_INGOT, Items.NAME_TAG, Items.RABBIT_FOOT, Items.COMPARATOR};
     private static final long[] MINS = {100_000L, 1_000_000L, 5_000_000L, 10_000_000L, 25_000_000L};
     private static int tab = 0;
     private static final int PW = 420, PH = 285;
@@ -27,10 +27,10 @@ public class MenuScreen extends Screen {
     private final List<Row> rows = new ArrayList<>();
     private final Map<String, Float> knob = new HashMap<>();
     private final long opened = System.currentTimeMillis();
-    private EditBox keyBox;
     private int px, py;
+    private Runnable later;   // click actions run on the next tick so the widget list is never changed mid-click
 
-    public MenuScreen() { super(Component.literal("Pay Show")); }
+    public MenuScreen() { super(Component.literal("Utilities Dsmp")); }
 
     @Override
     protected void init() {
@@ -38,7 +38,11 @@ public class MenuScreen extends Screen {
         rows.clear();
         px = width / 2 - PW / 2;
         py = height / 2 - PH / 2;
-        keyBox = null;
+        for (int i = 0; i < TABS.length; i++) {
+            final int idx = i;
+            addWidget(Button.builder(Component.literal(TABS[i]), b -> later = () -> { tab = idx; click(); init(); })
+                .bounds(px + 10, py + 46 + i * 30, 108, 26).build());
+        }
         switch (tab) {
             case 0 -> {
                 toggle("Donation toasts", () -> Config.d.toasts, v -> Config.d.toasts = v, "Big animated notification top right when someone pays you");
@@ -65,42 +69,8 @@ public class MenuScreen extends Screen {
                 button("Test: build cone ($100M)", () -> { Minecraft.getInstance().gui.setScreen(null); PayGames.offer("build", "Test", 100_000_000L, true); }, "Client-side only: the server does not see it");
                 button("Stop everything and clear the line", PayGames::stopAll, "Ends the game, brings you back and unlocks your camera");
             }
-            case 3 -> {
-                toggle("Claudity enabled", () -> Config.d.claudityOn, v -> Config.d.claudityOn = v, "Master switch for the pet");
-                toggle("Show the pet", () -> Config.d.petVisible, v -> Config.d.petVisible = v, "The little guy on the left of your screen");
-                toggle("Reacts to donations", () -> Config.d.petReacts, v -> Config.d.petReacts = v, "Hops, backflips, and at $1B he transforms");
-                toggle("Keep talking after 'hey claude'", () -> Config.d.convoMode, v -> Config.d.convoMode = v, "Everything you type goes to him until you say 'bye claude'");
-                toggle("Echo replies in chat", () -> Config.d.chatEcho, v -> Config.d.chatEcho = v, "Also print what he says in your chat");
-                toggle("Farm watch", () -> Config.d.farmWatch, v -> Config.d.farmWatch = v, "He warns you about dry farmland / ready crops near you");
-                toggle("Run ANY command (risky)", () -> Config.d.allowAnyCommand, v -> Config.d.allowAnyCommand = v, "Default: only read-only commands like /ah and /orders. /pay is always blocked");
-                int y = py + 46 + rows.size() * 23;
-                keyBox = new EditBox(font, px + 128, y, PW - 142, 20, Component.literal("API key"));
-                keyBox.setMaxLength(300);
-                keyBox.setHint(Component.literal(Config.d.apiKey.isBlank() ? "paste your Anthropic API key here" : "key saved - paste a new one to replace"));
-                addRenderableWidget(keyBox);
-                rows.add(new Row(px + 128, y + 24, PW - 142, 20, "Save key", () -> {
-                    if (keyBox != null && !keyBox.getValue().isBlank()) {
-                        Config.d.apiKey = keyBox.getValue().trim();
-                        Config.save();
-                        keyBox.setValue("");
-                        Pet.say("Key saved. Say 'hey claude' in chat!", "happy");
-                    }
-                }, null, "Stored only on your computer"));
-            }
-            case 4 -> {
-                toggle("Claudity talks (voice replies)", () -> Config.d.voiceOut, v -> Config.d.voiceOut = v, "He says his replies out loud");
-                toggle("Microphone on (he hears you)", () -> Config.d.micOn, v -> { Config.d.micOn = v; if (v) Voice.startMic(); else Voice.stopMic(); },
-                    "Windows only. Your PC turns speech into text; only 'hey claude ...' is sent to the AI");
-                toggle("Wake word: 'hey claude'", () -> Config.d.wakeWord, v -> Config.d.wakeWord = v, "Off = he only listens while you hold the talk key (V)");
-                button("Voice speed: " + Config.d.ttsRate + "  (click to change)", () -> {
-                    Config.d.ttsRate = Config.d.ttsRate >= 4 ? -3 : Config.d.ttsRate + 1;
-                    Config.save();
-                    init();
-                }, "Faster or slower talking");
-                button("Test his voice", () -> Voice.speak("Yo, this is my voice. Pretty sexy, right?", "smug"), "");
-                button("Hold V to talk (change it in Controls)", () -> {}, "Push to talk: hold the key, speak, let go");
-            }
             default -> {
+                toggle("Debug messages in chat", () -> Config.d.debug, v -> Config.d.debug = v, "Prints what the mod is doing so problems can be found");
                 toggle("Confirm every /pay", () -> Config.d.confirmPay, v -> Config.d.confirmPay = v, "Opens the 'are you sure?' window before any /pay is sent");
                 button("Reset donation totals", Donations::resetTotals, "Clears the podium");
                 button("Close menu", this::onClose, "");
@@ -110,7 +80,18 @@ public class MenuScreen extends Screen {
 
     private void add(String label, Runnable act, BooleanSupplier on, String desc) {
         int i = rows.size();
-        rows.add(new Row(px + 128, py + 46 + i * 23, PW - 142, 20, label, act, on, desc));
+        Row r = new Row(px + 128, py + 46 + i * 23, PW - 142, 20, label, act, on, desc);
+        rows.add(r);
+        addWidget(Button.builder(Component.literal(label), b -> later = () -> { click(); Dbg.log("menu: " + label); act.run(); })
+            .bounds(r.x, r.y, r.w, r.h).build());
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        Runnable r = later;
+        later = null;
+        if (r != null) r.run();
     }
 
     private void toggle(String label, BooleanSupplier get, Consumer<Boolean> set, String desc) {
@@ -132,10 +113,10 @@ public class MenuScreen extends Screen {
         if (super.mouseClicked(e, dbl)) return true;
         if (e.button() != 0) return false;
         for (int i = 0; i < TABS.length; i++) {
-            if (in(e.x(), e.y(), px + 10, py + 46 + i * 30, 108, 26)) { tab = i; click(); init(); return true; }
+            if (in(e.x(), e.y(), px + 10, py + 46 + i * 30, 108, 26)) { final int idx = i; later = () -> { tab = idx; click(); init(); }; return true; }
         }
         for (Row r : new ArrayList<>(rows)) {
-            if (in(e.x(), e.y(), r.x, r.y, r.w, r.h)) { click(); r.act.run(); return true; }
+            if (in(e.x(), e.y(), r.x, r.y, r.w, r.h)) { later = () -> { click(); r.act.run(); }; return true; }
         }
         return false;
     }
@@ -161,8 +142,8 @@ public class MenuScreen extends Screen {
         g.fill(px + 122, py + 40, px + 123, py + PH - 26, 0x44FFFFFF);
 
         // title
-        Rainbow.draw(g, font, "PAY SHOW", px + 14, py + 10, 2f);
-        g.text(font, "J to close", px + PW - 56, py + 14, 0xFF777788, true);
+        Rainbow.draw(g, font, "UTILITIES DSMP", px + 14, py + 10, 2f);
+        g.text(font, "Esc to close", px + PW - 66, py + 14, 0xFF777788, true);
         g.fill(px + 10, py + 33, px + PW - 10, py + 34, 0x33FFFFFF);
 
         // tabs
@@ -200,7 +181,6 @@ public class MenuScreen extends Screen {
 
         // description bar
         if (!hover.isEmpty()) g.text(font, hover, px + 128, py + PH - 17, 0xFFAAAAC8, true);
-        if (tab == 3) g.text(font, "Needs your own Anthropic API key (separate from claude.ai).", px + 128, py + PH - 30, 0xFF8888AA, true);
 
         // open animation: fade in from black
         long age = now - opened;

@@ -8,18 +8,19 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 
-/** Pay games: $25M = 25 jumping jacks. Locked front-facing third person, 2.5s cooldown between jumps. */
+/** Pay games: $25M = 20 jumping jacks. Locked front-facing third person, 1s cooldown between jumps. */
 public final class JumpGame {
     public static boolean active = false;
 
-    private static final int GOAL = 25;
-    private static final long COOLDOWN = 2500;
+    private static final int GOAL = 20;
+    private static final long COOLDOWN = 1000;
     private static int jumps;
     private static long cooldownUntil, lastJump, startAt, doneAt;
     private static boolean wasGround;
     private static float lockYaw;
     private static final float LOCK_PITCH = 12f;
     private static CameraType prevCamera;
+    private static float openAmt;
     private static String donor = "";
     private static long amount;
 
@@ -30,6 +31,7 @@ public final class JumpGame {
         if (active || mc.player == null) return false;
         active = true;
         jumps = 0;
+        openAmt = 0;
         cooldownUntil = 0;
         lastJump = 0;
         doneAt = 0;
@@ -45,6 +47,17 @@ public final class JumpGame {
     }
 
     public static void abort() { if (active) finish(false); }
+
+    /** 0 = arms down / feet together, 1 = arms up / feet apart. Used by the player-model mixin. */
+    public static float open() { return openAmt; }
+
+    /** Keeps the camera in front-facing third person; F5 does nothing while the game is on. */
+    public static void lockCamera(Minecraft mc) {
+        if (!active) return;
+        var o = mc.options;
+        while (o.keyTogglePerspective.consumeClick()) { /* eaten: no perspective change */ }
+        if (o.getCameraType() != CameraType.THIRD_PERSON_FRONT) o.setCameraType(CameraType.THIRD_PERSON_FRONT);
+    }
 
     private static void finish(boolean success) {
         Minecraft mc = Minecraft.getInstance();
@@ -62,6 +75,7 @@ public final class JumpGame {
         if (!active) return;
         var p = mc.player;
         if (p == null) { finish(false); return; }
+        lockCamera(mc);
         p.setYRot(lockYaw);
         p.setXRot(LOCK_PITCH);
         p.yRotO = lockYaw;
@@ -83,6 +97,7 @@ public final class JumpGame {
             if (jumps >= GOAL) finish(true);
         }
         wasGround = ground;
+        openAmt += ((ground ? 0f : 1f) - openAmt) * 0.6f;
     }
 
     // ------------------------------------------------------------------ drawing
@@ -100,7 +115,7 @@ public final class JumpGame {
         float open = (float) ((Math.sin(now / 260.0) + 1) / 2);
         Doll.draw(g, x + 18, y + 3, 1.15f, open);
         Money.text(g, f, "$25M", x + 40, y + 5, 1.3f, Money.GREEN);
-        g.text(f, "= 25 jumping", x + 40, y + 19, 0xFFFFFFFF, true);
+        g.text(f, "= 20 jumping", x + 40, y + 19, 0xFFFFFFFF, true);
         g.text(f, "jacks", x + 40, y + 29, 0xFFFFFFFF, true);
     }
 
@@ -120,7 +135,7 @@ public final class JumpGame {
             Doll.draw(g, px + pw / 2f, py + 26, 3f, open);
 
             // 25 segment progress bar
-            int cellW = 5, gap = 1, bx = px + (pw - (GOAL * (cellW + gap) - gap)) / 2, by = py + 130;
+            int cellW = 6, gap = 1, bx = px + (pw - (GOAL * (cellW + gap) - gap)) / 2, by = py + 130;
             for (int i = 0; i < GOAL; i++) {
                 int c = i < jumps ? 0xFF55FF55 : 0xFF2A2A3A;
                 g.fill(bx + i * (cellW + gap), by, bx + i * (cellW + gap) + cellW, by + 10, c);

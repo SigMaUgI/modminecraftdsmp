@@ -2,13 +2,21 @@
   "schemaVersion": 1,
   "id": "paymod",
   "version": "${version}",
-  "name": "Pay Show",
-  "description": "Visual donation notifications, top donator podium, rainbow screen texts and a pay-to-play jumping jack game. Client only.",
-  "authors": ["you"],
+  "name": "Utilities Dsmp",
+  "description": "Utilities Dsmp: donation toasts, top donator podium, rainbow screen texts, pay games and the Claudity pet. Client only.",
+  "authors": [
+    "you"
+  ],
   "license": "MIT",
   "environment": "client",
-  "entrypoints": { "client": ["com.paymod.PayModClient"] },
-  "mixins": ["paymod.mixins.json"],
+  "entrypoints": {
+    "client": [
+      "com.paymod.PayModClient"
+    ]
+  },
+  "mixins": [
+    "paymod.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.19.5",
     "minecraft": "~26.3",

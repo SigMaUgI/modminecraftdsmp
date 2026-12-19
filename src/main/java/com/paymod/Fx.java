@@ -53,4 +53,17 @@ public final class Fx {
         g.fillGradient(x + pos + 40, y, x + pos + 80, y + h, 0x22FFFFFF, 0x00FFFFFF);
         g.disableScissor();
     }
+
+    /** Falling coloured squares. age = ms since start. */
+    public static void confetti(GuiGraphicsExtractor g, int x, int y, int w, int h, long age, int n) {
+        if (age > 6000) return;
+        for (int i = 0; i < n; i++) {
+            long s = i * 2654435761L + 12345L;
+            int px = x + (int) Math.floorMod(s >>> 5, (long) Math.max(1, w));
+            double speed = 0.04 + (i % 5) * 0.015;
+            int py = y - 10 + (int) ((age * speed + Math.floorMod(s >>> 17, 40L)) % (h + 20));
+            int col = 0xFF000000 | net.minecraft.util.Mth.hsvToRgb((i * 0.137f) % 1f, 0.85f, 1f);
+            g.fill(px, py, px + 3, py + 3, col);
+        }
+    }
 }

@@ -37,7 +37,6 @@ public class PayModClient implements ClientModInitializer {
     private static boolean pendingForce;
     private static int farmTimer;
     private static KeyMapping menuKey;
-    private static KeyMapping talkKey;
 
     @Override
     public void onInitializeClient() {
@@ -48,9 +47,7 @@ public class PayModClient implements ClientModInitializer {
         menuKey = KeyMappingHelper.registerKeyMapping(
             new KeyMapping("key.paymod.menu", InputConstants.KEY_J, KeyMapping.Category.MISC));
 
-        talkKey = KeyMappingHelper.registerKeyMapping(
-            new KeyMapping("key.paymod.talk", InputConstants.KEY_V, KeyMapping.Category.MISC));
-        if (Config.d.micOn) Voice.startMic();
+        if (Config.d.micOn && Config.d.claudityOn) Voice.startMic();
 
         ClientReceiveMessageEvents.MODIFY_GAME.register((msg, overlay) -> {
             if (overlay || !Config.d.payButtons) return msg;
@@ -106,7 +103,8 @@ public class PayModClient implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(mc -> { JumpGame.tick(mc); PayGames.tick(); });
         ClientTickEvents.END_CLIENT_TICK.register(BuildGame::tick);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            Voice.tick(talkKey.isDown());
+            JumpGame.lockCamera(mc);
+            PetBody.tick(mc);
             while (menuKey.consumeClick()) {
                 if (mc.gui.screen() == null) pending = MenuScreen::new;
             }
@@ -144,7 +142,7 @@ public class PayModClient implements ClientModInitializer {
                     .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("test")
                         .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("jump").executes(c -> { PayGames.offer("jump", "Test", 25_000_000L, true); return 1; }))
                         .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("build").executes(c -> { PayGames.offer("build", "Test", 100_000_000L, true); return 1; }))));
-            for (String n : new String[] {"menu", "payshow"})
+            for (String n : new String[] {"menu", "payshow", "utilities"})
                 dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal(n).executes(c -> { pending = MenuScreen::new; return 1; }));
 
             // /claudity  (summon) | /claudity key <apikey> | /claudity model <name>
@@ -153,8 +151,13 @@ public class PayModClient implements ClientModInitializer {
                     Config.d.claudityOn = true;
                     Config.d.petVisible = true;
                     Config.save();
-                    Pet.say("Yo! I'm Claudity. Type 'hey claude' + your question in chat and I'll answer."
-                        + (Config.d.apiKey.isBlank() ? " First: /claudity key YOUR_KEY" : ""), "happy");
+                    PetBody.reset();
+                    String hi = Config.d.apiKey.isBlank()
+                        ? "What's good! I'm Claudity. I still need your API key, type slash claudity key, then your key."
+                        : "What's good! I'm Claudity. Just talk to me, say hey claude, and I'll answer.";
+                    Pet.say(hi, "happy");
+                    Voice.speak(hi, "happy");
+                    if (Config.d.micOn) Voice.startMic();
                     return 1;
                 })
                 .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("key")
@@ -163,7 +166,8 @@ public class PayModClient implements ClientModInitializer {
                             Config.d.apiKey = StringArgumentType.getString(c, "key").trim();
                             Config.save();
                             c.getSource().sendFeedback(Component.literal("Claudity API key saved."));
-                            Pet.say("Key saved. Say 'hey claude' in chat!", "happy");
+                            Pet.say("Key saved. Say hey claude and talk to me!", "happy");
+                            Voice.speak("Key saved. Say hey claude and talk to me!", "happy");
                             return 1;
                         })))
                 .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("voices")
@@ -178,12 +182,25 @@ public class PayModClient implements ClientModInitializer {
                     .then(RequiredArgumentBuilder.<FabricClientCommandSource, String>argument("name", StringArgumentType.greedyString())
                         .executes(c -> {
                             String n = StringArgumentType.getString(c, "name").trim();
-                            Config.d.ttsVoice = n.equalsIgnoreCase("default") ? "" : n;
+                            Config.d.voice = n.equalsIgnoreCase("default") ? "en-US-AndrewNeural" : n;
                             Config.save();
-                            c.getSource().sendFeedback(Component.literal("Claudity voice: " + (Config.d.ttsVoice.isEmpty() ? "default" : Config.d.ttsVoice)));
-                            Voice.speak("Testing, testing. Is this my good side?", "smug");
+                            c.getSource().sendFeedback(Component.literal("Claudity voice: " + Config.d.voice));
+                            Voice.speak("What's good, this is my new voice. How do I sound?", "happy");
                             return 1;
                         })))
+                .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("say")
+                    .then(RequiredArgumentBuilder.<FabricClientCommandSource, String>argument("text", StringArgumentType.greedyString())
+                        .executes(c -> { Claudity.hear(StringArgumentType.getString(c, "text")); return 1; })))
+                .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("test")
+                    .executes(c -> {
+                        Pet.say("What's good gang, can you hear me? If you can, say hey claude and talk to me.", "happy");
+                        Voice.speak("What's good gang, can you hear me? If you can, say hey claude and talk to me.", "happy");
+                        c.getSource().sendFeedback(Component.literal("Voice engine: " + Voice.engine() + "   Mic: " + (Voice.micRunning() ? "ON" : "off")));
+                        return 1;
+                    }))
+                .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("mic")
+                    .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("on").executes(c -> { Config.d.micOn = true; Config.save(); Voice.startMic(); return 1; }))
+                    .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("off").executes(c -> { Config.d.micOn = false; Config.save(); Voice.stopMic(); return 1; })))
                 .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("model")
                     .then(RequiredArgumentBuilder.<FabricClientCommandSource, String>argument("model", StringArgumentType.word())
                         .executes(c -> {
@@ -192,6 +209,17 @@ public class PayModClient implements ClientModInitializer {
                             c.getSource().sendFeedback(Component.literal("Claudity model: " + Config.d.model));
                             return 1;
                         }))));
+
+            // /utilitiesdebug : prints what the mod is doing in chat
+            dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("utilitiesdebug").executes(c -> {
+                Config.d.debug = !Config.d.debug;
+                Config.save();
+                c.getSource().sendFeedback(Component.literal("Utilities debug " + (Config.d.debug ? "ON" : "OFF")
+                    + "  | voice: " + Voice.engine() + " | mic: " + (Voice.micRunning() ? "on" : "off")
+                    + " | pet body: " + (PetBody.working() ? "in world" : "screen only")
+                    + " | movement hook: " + (PacketGate.hooked ? "ok" : "not seen yet")));
+                return 1;
+            }));
 
             // used by the [2X] / [PB] chat buttons: /paymodpay <multiplier> <user> <amount>
             dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("paymodpay")

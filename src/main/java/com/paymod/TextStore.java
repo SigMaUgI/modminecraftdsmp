@@ -11,7 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-/** Rainbow texts placed on the screen. Positions are stored as fractions of the screen. */
+/** Rainbow texts placed on the screen. Positions are the CENTER of the text, stored as fractions of the screen. */
 public final class TextStore {
     public static final class Placed {
         public List<String> lines = new ArrayList<>();
@@ -19,7 +19,7 @@ public final class TextStore {
     }
 
     private static final Gson GSON = new Gson();
-    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("paymod_texts.json");
+    private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("utilities_dsmp_texts.json");
     private static List<Placed> texts = new ArrayList<>();
 
     private TextStore() {}
@@ -46,18 +46,35 @@ public final class TextStore {
         save();
     }
 
-    public static void drawLines(GuiGraphicsExtractor g, List<String> lines, int x, int y) {
+    /** Scale used for texts on the screen. */
+    public static final float SCALE = 1.6f;
+
+    public static int widthOf(Font f, List<String> lines) {
+        int w = 0;
+        for (String l : lines) w = Math.max(w, f.width(l));
+        return w;
+    }
+
+    /**
+     * Rainbow text, every line CENTERED around cx. y is the top of the first line.
+     * The colours flow smoothly through the letters, with a soft shadow.
+     */
+    public static void drawLines(GuiGraphicsExtractor g, List<String> lines, int cx, int y, float scale) {
         Font f = Minecraft.getInstance().font;
         int idx = 0;
+        g.pose().pushMatrix();
+        g.pose().translate(cx, y);
+        g.pose().scale(scale, scale);
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            int cx = x;
+            int x = -f.width(line) / 2;
             for (int k = 0; k < line.length(); k++) {
                 String c = String.valueOf(line.charAt(k));
-                g.text(f, c, cx, y + i * 10, Rainbow.at(idx++), true);
-                cx += f.width(c);
+                g.text(f, c, x, i * 11, Rainbow.at(idx++), true);
+                x += f.width(c);
             }
         }
+        g.pose().popMatrix();
     }
 
     public static void clearAll() { texts.clear(); save(); }
@@ -65,7 +82,7 @@ public final class TextStore {
     public static void render(GuiGraphicsExtractor g) {
         if (!Config.d.textsVisible) return;
         int W = g.guiWidth(), H = g.guiHeight();
-        for (Placed p : texts) drawLines(g, p.lines, (int) (p.fx * W), (int) (p.fy * H));
+        for (Placed p : texts) drawLines(g, p.lines, (int) (p.fx * W), (int) (p.fy * H), SCALE);
     }
 
     /** Deletes the top-most text under the given GUI coordinates. */
@@ -75,10 +92,8 @@ public final class TextStore {
         for (int i = texts.size() - 1; i >= 0; i--) {
             Placed p = texts.get(i);
             int x = (int) (p.fx * W), y = (int) (p.fy * H);
-            int w = 0;
-            for (String l : p.lines) w = Math.max(w, mc.font.width(l));
-            int h = p.lines.size() * 10;
-            if (mx >= x - 2 && mx <= x + w + 2 && my >= y - 2 && my <= y + h + 2) {
+            float w = widthOf(mc.font, p.lines) * SCALE, h = p.lines.size() * 11 * SCALE;
+            if (mx >= x - w / 2 - 3 && mx <= x + w / 2 + 3 && my >= y - 3 && my <= y + h + 3) {
                 texts.remove(i);
                 save();
                 return true;

@@ -15,18 +15,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * $100M = fill a 50-tall, 15-radius cone high in the sky with amethyst. 100% client side:
+ * $100M = fill a 50-tall, 15-wide cone high in the sky with amethyst, one block at a time. 100% client side:
  * the server never hears about the movement or the blocks, so for the server you stay where you were.
  */
 public final class BuildGame {
     public static boolean active = false;
 
-    private static final int R = 15, H = 50, BASE_Y = 190;
+    private static final int R = 7, H = 50, BASE_Y = 190;   // 15 blocks wide (-7..+7), 50 tall
     private static final BlockState AMETHYST = Blocks.AMETHYST_BLOCK.defaultBlockState();
     /** Purple glass if this version still has it under a known name, otherwise any glass. */
     private static final Block GLASS_BLOCK = findGlass();
@@ -206,31 +204,25 @@ public final class BuildGame {
         double nz = Math.max(cz + 0.5 - (R + 12), Math.min(cz + 0.5 + (R + 12), p.getZ()));
         if (nx != p.getX() || ny != p.getY() || nz != p.getZ()) p.setPos(nx, ny, nz);
 
-        // SUPER FAST PLACING: hold right click = a big paint ball (radius 4) fills everything where you look
-        if (o.keyUse.isDown() && mc.gui.screen() == null) {
+        // ONE amethyst block per placement: the block you aim at (nearest solid block), placed on its face.
+        // Hold right click and it keeps placing one block per tick.
+        boolean use = o.keyUse.isDown() && mc.gui.screen() == null;
+        if (use) {
             Vec3 eye = p.getEyePosition();
             Vec3 look = p.getLookAngle();
-            double dist = 9.0;
-            for (double d = 1.0; d <= 9.0; d += 0.5) {
-                Vec3 q = eye.add(look.scale(d));
-                if (lvl.getBlockState(BlockPos.containing(q)).is(GLASS_BLOCK)) { dist = d; break; }
+            BlockPos target = null;
+            BlockPos prev = null;
+            for (double d = 0.5; d <= 6.0; d += 0.25) {
+                BlockPos q = BlockPos.containing(eye.add(look.scale(d)));
+                if (q.equals(prev)) continue;
+                if (!lvl.getBlockState(q).isAir()) { target = prev; break; }
+                prev = q;
             }
-            Vec3 c = eye.add(look.scale(dist));
-            int bx = (int) Math.floor(c.x), by = (int) Math.floor(c.y), bz = (int) Math.floor(c.z);
-            BlockPos.MutableBlockPos mp2 = new BlockPos.MutableBlockPos();
-            int placed = 0;
-            for (int dx = -4; dx <= 4; dx++)
-                for (int dy = -4; dy <= 4; dy++)
-                    for (int dz = -4; dz <= 4; dz++) {
-                        if (dx * dx + dy * dy + dz * dz > 17) continue;
-                        mp2.set(bx + dx, by + dy, bz + dz);
-                        if (interiorSet.contains(mp2.asLong()) && lvl.getBlockState(mp2).isAir()) {
-                            lvl.setBlock(mp2, AMETHYST, 3);
-                            placed++;
-                        }
-                    }
-            if (placed > 0 && tickN % 2 == 0)
+            if (target == null) target = BlockPos.containing(eye.add(look.scale(4.0)));   // nothing in reach: place in the air ahead
+            if (target != null && interiorSet.contains(target.asLong()) && lvl.getBlockState(target).isAir()) {
+                lvl.setBlock(target, AMETHYST, 3);
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_PLACE, 0.9f + (tickN % 5) * 0.05f));
+            }
         }
 
         if (tickN++ % 5 == 0) {
@@ -288,7 +280,7 @@ public final class BuildGame {
             g.fillGradient(px + 10, py + 80, px + 10 + (int) (bw * Math.min(1.0, total == 0 ? 0 : filled / (double) total)), py + 92, 0xFFC9A6FF, 0xFF8A5CF5);
             Money.centered(g, f, pct + "%", px + pw / 2, py + 98, 1.6f, 0xFFFFFFFF);
             g.centeredText(f, String.format("%,d / %,d blocks", filled, total), px + pw / 2, py + 118, 0xFFCCCCDD);
-            g.centeredText(f, "HOLD RIGHT CLICK = paint blocks fast", px + pw / 2, py + 130, 0xFFB388FF);
+            g.centeredText(f, "RIGHT CLICK = place 1 block (hold = fast)", px + pw / 2, py + 130, 0xFFB388FF);
             g.centeredText(f, "WASD fly, Space up, Shift down, Ctrl fast", px + pw / 2, py + 140, 0xFF9999BB);
 
             long intro = now - startAt;
@@ -297,7 +289,7 @@ public final class BuildGame {
                 Money.centered(g, f, "BUILD CHALLENGE", W / 2, H2 / 4, 3f, (a << 24) | 0xB388FF);
                 g.centeredText(f, donor + " paid you", W / 2, H2 / 4 + 32, (a << 24) | 0xFFFFFF);
                 Money.drawCentered(g, f, amount, W / 2, H2 / 4 + 44, 2f, (a << 24) | 0xFFFFFF);
-                g.centeredText(f, "You are inside the cone. Hold right click and fill it!", W / 2, H2 / 4 + 66, (a << 24) | 0xDDDDEE);
+                g.centeredText(f, "Fly inside the cone and place amethyst blocks to fill it!", W / 2, H2 / 4 + 66, (a << 24) | 0xDDDDEE);
             }
         }
         if (doneAt != 0 && now - doneAt < 4000)

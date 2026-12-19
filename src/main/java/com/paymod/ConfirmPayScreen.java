@@ -3,6 +3,7 @@ package com.paymod;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -30,8 +31,25 @@ public class ConfirmPayScreen extends Screen {
 
     @Override
     protected void init() {
+        clearWidgets();
         px = width / 2 - PW / 2;
         py = height / 2 - PH / 2;
+        int by = py + PH - 36;
+        // real (hidden) vanilla buttons on top of my drawing, so clicking always works
+        addWidget(Button.builder(Component.literal("Yes"), b -> yes()).bounds(px + 20, by, 120, 24).build());
+        addWidget(Button.builder(Component.literal("No"), b -> no()).bounds(px + PW - 140, by, 120, 24).build());
+    }
+
+    private void yes() {
+        if (!yesReady()) return;
+        Dbg.log("confirm: YES -> /" + command);
+        onClose();
+        send(command);
+    }
+
+    private void no() {
+        Dbg.log("confirm: NO");
+        onClose();
     }
 
     private boolean yesReady() { return System.currentTimeMillis() - opened > 800; }
@@ -64,29 +82,27 @@ public class ConfirmPayScreen extends Screen {
         int yx = px + 20, nx = px + PW - 20 - bw;
         boolean hy = ready && in(mx, my, yx, by, bw, bh), hn = in(mx, my, nx, by, bw, bh);
         g.fill(yx, by, yx + bw, by + bh, ready ? (hy ? 0xFF3FD97A : 0xFF2E9E4F) : 0xFF3A3A44);
-        g.centeredText(font, ready ? "YES, SEND IT" : "wait...", yx + bw / 2, by + 8, 0xFFFFFFFF);
+        g.centeredText(font, ready ? "YES, SEND IT  (Y)" : "wait...", yx + bw / 2, by + 8, 0xFFFFFFFF);
         g.fill(nx, by, nx + bw, by + bh, hn ? 0xFFE0485A : 0xFF9E2E3A);
-        g.centeredText(font, "NO", nx + bw / 2, by + 8, 0xFFFFFFFF);
+        g.centeredText(font, "NO  (N)", nx + bw / 2, by + 8, 0xFFFFFFFF);
         if (hy) Fx.rainbowBorder(g, yx, by, bw, bh, 1, now);
         if (hn) Fx.rainbowBorder(g, nx, by, bw, bh, 1, now);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
-        if (e.button() != 0) return super.mouseClicked(e, dbl);
+        if (super.mouseClicked(e, dbl)) return true;        // the vanilla buttons
+        if (e.button() != 0) return true;
         int by = py + PH - 36, bw = 120, bh = 24;
-        if (yesReady() && in(e.x(), e.y(), px + 20, by, bw, bh)) {
-            onClose();
-            send(command);
-            return true;
-        }
-        if (in(e.x(), e.y(), px + PW - 20 - bw, by, bw, bh)) { onClose(); return true; }
+        if (in(e.x(), e.y(), px + 20, by, bw, bh)) { yes(); return true; }
+        if (in(e.x(), e.y(), px + PW - 20 - bw, by, bw, bh)) { no(); return true; }
         return true;
     }
 
     @Override
     public boolean keyPressed(KeyEvent e) {
-        if (e.key() == InputConstants.KEY_N) { onClose(); return true; }
+        if (e.key() == InputConstants.KEY_N) { no(); return true; }
+        if (e.key() == InputConstants.KEY_Y) { yes(); return true; }
         return super.keyPressed(e);
     }
 
