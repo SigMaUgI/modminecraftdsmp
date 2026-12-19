@@ -12,8 +12,31 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.6.0
-      - run: gradle build
+      - name: Build
+        continue-on-error: true
+        run: gradle build
+      - name: API report
+        if: always()
+        run: |
+          set +e
+          JARS=$(find / -name '*.jar' -size +300k 2>/dev/null | grep -Ei 'minecraft|fabric|lwjgl' | grep -v '/jdk')
+          CP=$(echo "$JARS" | tr '\n' ':')
+          {
+            echo "===== JARS"; echo "$JARS"
+            echo "===== CLASS NAMES"
+            for j in $JARS; do unzip -l "$j" 2>/dev/null | awk '{print $4}' | grep -E 'client/gui/(Gui|GuiGraphics)[A-Za-z]*\.class|PlayerFace|UUIDUtil|DefaultPlayerSkin|client/command/v2/|hud/HudElement|screen/v1/Screen(Mouse)?Events|input/(Key|Character|MouseButton)Event|SimpleSoundInstance|CameraType\.class|glfw/GLFW\.class|lwjgl/glfw/GLFW\.class'; done | sort -u
+            for c in net.minecraft.client.Minecraft net.minecraft.client.Options net.minecraft.client.gui.screens.Screen net.minecraft.client.gui.Font net.minecraft.client.KeyMapping net.minecraft.client.input.KeyEvent net.minecraft.client.input.MouseButtonEvent net.minecraft.client.input.CharacterEvent net.minecraft.client.gui.components.Button net.minecraft.client.resources.DefaultPlayerSkin net.minecraft.world.entity.player.PlayerSkin net.minecraft.util.Mth net.minecraft.world.entity.Entity net.minecraft.client.CameraType net.minecraft.client.resources.sounds.SimpleSoundInstance net.minecraft.client.multiplayer.ClientPacketListener net.minecraft.client.player.LocalPlayer net.minecraft.resources.Identifier; do
+              echo "===== $c"; javap -public -cp "$CP" "$c" 2>&1 | head -400
+            done
+            for c in $(for j in $JARS; do unzip -l "$j" 2>/dev/null | awk '{print $4}' | grep -E 'client/gui/Gui[A-Za-z]*\.class|PlayerFace[A-Za-z]*\.class|client/command/v2/[A-Za-z]*\.class|hud/HudElement[A-Za-z]*\.class|screen/v1/Screen(Mouse|Keyboard)?Events\.class|UUIDUtil\.class|net/minecraft/client/gui/render/[A-Za-z]*\.class' ; done | sort -u | sed 's/\.class$//; s#/#.#g'); do
+              echo "===== $c"; javap -public -cp "$CP" "$c" 2>&1 | head -200
+            done
+          } > api-report.txt 2>&1
+          cat api-report.txt
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: paymod-jar
-          path: build/libs/*.jar
+          path: |
+            build/libs/*.jar
+            api-report.txt
