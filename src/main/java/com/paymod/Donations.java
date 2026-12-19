@@ -77,6 +77,8 @@ public final class Donations {
         if (amount >= 24_000_000L && amount <= 26_000_000L) PayGames.offer("jump", user, amount, false);
         else if (amount >= 49_000_000L && amount <= 51_000_000L) PayGames.offer("giveaway", user, amount, false);
         else if (amount >= 99_000_000L && amount <= 101_000_000L) PayGames.offer("build", user, amount, false);
+        else if (amount >= 249_000_000L && amount <= 251_000_000L) TpActions.offerTpAuto();
+        else if (amount >= 499_000_000L && amount <= 501_000_000L) TpActions.offerTpa(user);
         Pet.react(user, amount);
     }
 

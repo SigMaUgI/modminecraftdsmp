@@ -97,10 +97,11 @@ public class MenuScreen extends Screen {
                 button("Delete ALL texts", TextStore::clearAll, "Removes everything. (Right-click a text in chat to delete just one)");
             }
             case 2 -> {
-                toggle("Pay games on", () -> Config.d.payIcon, v -> Config.d.payIcon = v, "$25M = 25 jumping jacks, $100M = bedrock box build. They queue up if you get paid mid-game");
+                toggle("Pay games on", () -> Config.d.payIcon, v -> Config.d.payIcon = v, "$25M jumping jacks, $50M giveaway, $100M bedrock box, $250M /tpauto, $500M /tpa menu. Games queue up if you get paid mid-game");
                 button("Test: jumping jacks ($25M)", () -> { Minecraft.getInstance().gui.setScreen(null); PayGames.offer("jump", "Test", 25_000_000L, true); }, "Try it without a payment");
                 button("Test: giveaway ($50M)", () -> { Minecraft.getInstance().gui.setScreen(null); PayGames.offer("giveaway", "Test", 50_000_000L, true); }, "5 winners, 2 minutes to join");
-                button("Test: build box ($100M)", () -> { Minecraft.getInstance().gui.setScreen(null); PayGames.offer("build", "Test", 100_000_000L, true); }, "Client-side only: the server does not see it. Walk, jump and place amethyst inside a 15x15x50 bedrock box");
+                button("Test: build box ($100M)", () -> { Minecraft.getInstance().gui.setScreen(null); PayGames.offer("build", "Test", 100_000_000L, true); }, "Client-side only: the server does not see it. Walk, jump and place amethyst inside a 10x10x20 bedrock box");
+                button("Test: /tpa menu ($500M)", () -> { Minecraft.getInstance().gui.setScreen(null); TpActions.offerTpa("Test"); }, "Opens the Accept / Later / No window");
                 button("Stop everything and clear the line", PayGames::stopAll, "Ends the game, brings you back and unlocks your camera");
             }
             case 3 -> {

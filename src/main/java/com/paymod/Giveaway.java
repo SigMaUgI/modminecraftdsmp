@@ -296,13 +296,13 @@ public final class Giveaway {
                 g.fill(x - 1, 5, x + w + 1, 45, 0xFFFFAA00);
                 g.fill(x, 6, x + w, 44, 0xF0201408);
                 Money.centered(g, f, "GIVEAWAY PAUSED", W / 2, 10, 1.3f, 0xFFFFAA00);
-                g.centeredText(f, "You haven't paid " + current + " $" + Donations.fmt(perWinner) + " yet.", W / 2, 25, 0xFFFFFFFF);
-                g.centeredText(f, "Open J > Giveaways > Pay pending winner  (or Skip)", W / 2, 35, 0xFFAAAAAA);
+                Money.centered(g, f, "You haven't paid " + current + " $" + Donations.fmt(perWinner) + " yet.", W / 2, 25, 1.0f, 0xFFFFFFFF);
+                Money.centered(g, f, "Open J > Giveaways > Pay pending winner  (or Skip)", W / 2, 35, 1.0f, 0xFFFFFFFF);
             }
             case AWAIT_PAY, PAID -> {
                 int w = 250, x = W / 2 - w / 2;
                 g.fill(x, 6, x + w, 24, 0xC0000000);
-                g.centeredText(f, phase == Phase.PAID ? "Paid " + current + "! Next winner in a sec..." : "Confirm paying " + current + " $" + Donations.fmt(perWinner), W / 2, 11, 0xFFFFE066);
+                Money.centered(g, f, phase == Phase.PAID ? "Paid " + current + "! Next winner in a sec..." : "Confirm paying " + current + " $" + Donations.fmt(perWinner), W / 2, 11, 1.0f, 0xFFFFE066);
             }
             case DONE -> summary(g, f, W, H, now);
             default -> {}
@@ -313,14 +313,14 @@ public final class Giveaway {
         int w = 300, h = 76, x = W / 2 - w / 2, y = 6;
         g.fill(x - 4, y - 4, x + w + 4, y + h + 4, 0x30000000);
         Fx.rainbowBorder(g, x, y, w, h, 2, now);
-        g.fillGradient(x, y, x + w, y + h, 0xF02A1A44, 0xF00B0714);
+        g.fillGradient(x, y, x + w, y + h, 0xF03B2766, 0xF01A1038);
         Fx.sheen(g, x, y, w, h, now);
         Fx.sparkles(g, x, y, w, h, 12, now);
         Money.centered(g, f, title(), W / 2, y + 6, 1.7f, 0xFFFFD700);
         Money.centered(g, f, subtitle(), W / 2, y + 26, 1.0f, 0xFFFFFFFF);
         Rainbow.drawCentered(g, f, "WHISPER ME  !join  TO ENTER", W / 2, y + 40, 1.1f);
         long left = joinEndAt - now;
-        g.centeredText(f, "Starts in " + clock(left) + "   |   " + joined.size() + " joined", W / 2, y + 56, 0xFFDDDDEE);
+        Money.centered(g, f, "Starts in " + clock(left) + "   |   " + joined.size() + " joined", W / 2, y + 56, 1.0f, 0xFFFFFFFF);
         long total = Math.max(1, joinEndAt - joinStart);
         int bw = w - 12;
         g.fill(x + 6, y + h - 6, x + 6 + bw, y + h - 3, 0xFF222233);
@@ -335,7 +335,7 @@ public final class Giveaway {
                 String s = "waiting for someone to join" + ".".repeat(1 + (int) ((now / 400) % 3));
                 int w = f.width(s) + 20;
                 g.fill(W / 2 - w / 2, y, W / 2 + w / 2, y + 16, 0xA0000000);
-                g.centeredText(f, s, W / 2, y + 4, 0xFFAAAACC);
+                Money.centered(g, f, s, W / 2, y + 4, 1.0f, 0xFFFFFFFF);
             }
             return;
         }
@@ -353,10 +353,10 @@ public final class Giveaway {
     }
 
     private static void wheelScreen(GuiGraphicsExtractor g, Font f, int W, int H, long now) {
-        g.fill(0, 0, W, H, 0x88000000);
+        g.fill(0, 0, W, H, 0x66000000);
         Money.centered(g, f, title(), W / 2, 14, 2.4f, 0xFFFFD700);
         Money.centered(g, f, subtitle(), W / 2, 40, 1.3f, 0xFFFFFFFF);
-        g.centeredText(f, "Drawing winner " + drawn + " of " + Math.min(winnersN, drawn + winnersLeft), W / 2, 58, 0xFFBBBBDD);
+        Money.centered(g, f, "Drawing winner " + drawn + " of " + Math.min(winnersN, drawn + winnersLeft), W / 2, 58, 1.0f, 0xFFFFFFFF);
 
         int cx = W / 2, cy = H / 2 + 22, R = Math.max(50, Math.min(92, (H - 120) / 2));
         double age = now - phaseAt;
@@ -391,7 +391,7 @@ public final class Giveaway {
             g.pose().pushMatrix();
             g.pose().translate(cx, cy);
             g.pose().rotate((float) (r0 + (k + 0.5) * seg));
-            g.text(f, nm, (int) (R * 0.30), -4, 0xFF101018, false);
+            g.text(f, nm, (int) (R * 0.30), -4, 0xFFFFFFFF, true);
             g.pose().popMatrix();
         }
         // hub + pointer
@@ -404,7 +404,7 @@ public final class Giveaway {
             Fx.confetti(g, 0, 0, W, H, wa, 90);
             int bw = 280, bh = 56, bx = W / 2 - bw / 2, by = H - bh - 14;
             Fx.rainbowBorder(g, bx, by, bw, bh, 2, now);
-            g.fillGradient(bx, by, bx + bw, by + bh, 0xF02A1A44, 0xF00B0714);
+            g.fillGradient(bx, by, bx + bw, by + bh, 0xF03B2766, 0xF01A1038);
             Heads.draw(g, current, bx + 10, by + 10, 36);
             Money.text(g, f, "WINNER", bx + 56, by + 8, 1.2f, 0xFFFFD700);
             Money.text(g, f, current, bx + 56, by + 22, 2f, 0xFFFFFFFF);
@@ -415,10 +415,10 @@ public final class Giveaway {
     private static void summary(GuiGraphicsExtractor g, Font f, int W, int H, long now) {
         int w = 300, h = 40 + Math.min(6, paid.size()) * 11 + 14, x = W / 2 - w / 2, y = 10;
         Fx.rainbowBorder(g, x, y, w, h, 2, now);
-        g.fillGradient(x, y, x + w, y + h, 0xF02A1A44, 0xF00B0714);
+        g.fillGradient(x, y, x + w, y + h, 0xF03B2766, 0xF01A1038);
         Money.centered(g, f, "GIVEAWAY COMPLETE", W / 2, y + 6, 1.5f, 0xFFFFD700);
-        g.centeredText(f, paid.size() + " paid  |  $" + Donations.fmt(perWinner) + " each", W / 2, y + 24, 0xFFDDDDEE);
-        for (int i = 0; i < paid.size() && i < 6; i++) g.centeredText(f, (i + 1) + ". " + paid.get(i), W / 2, y + 38 + i * 11, 0xFFFFFFFF);
+        Money.centered(g, f, paid.size() + " paid  |  $" + Donations.fmt(perWinner) + " each", W / 2, y + 24, 1.0f, 0xFFFFFFFF);
+        for (int i = 0; i < paid.size() && i < 6; i++) Money.centered(g, f, (i + 1) + ". " + paid.get(i), W / 2, y + 38 + i * 11, 1.0f, 0xFFFFFFFF);
         Fx.confetti(g, 0, 0, W, H, now - phaseAt, 60);
     }
 

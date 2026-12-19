@@ -59,8 +59,8 @@ public final class PayGames {
         if (!Config.d.payIcon) return;
         if (!busy() && nextAt == 0) {
             JumpGame.drawIcon(g, 6, 6);
-            BuildGame.drawIcon(g, 6, 56);
-            Giveaway.drawIcon(g, 6, 106);
+            Giveaway.drawIcon(g, 6, 56);
+            BuildGame.drawIcon(g, 6, 106);
             return;
         }
         if (queue.isEmpty()) return;

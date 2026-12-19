@@ -18,7 +18,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * $100M = a bedrock box high in the sky: 15 x 15 wide and 50 tall. You are teleported inside it and WALK like normal
+ * $100M = a bedrock box high in the sky: 10 x 10 wide and 20 tall. You are teleported inside it and WALK like normal
  * (gravity, jumping, no flying). Fill the whole inside with amethyst, one block per click, only within your normal reach.
  * Climb by jumping and placing blocks under your feet.
  * 100% client side: the server never hears about the movement or the blocks, so for the server you stay where you were.
@@ -26,9 +26,10 @@ import net.minecraft.world.phys.Vec3;
 public final class BuildGame {
     public static boolean active = false;
 
-    private static final int R = 7, H = 50, BASE_Y = 190;      // inside: x,z from -7..+7 (15 wide), 50 tall
+    private static final int LO = -5, HI = 4, H = 20, BASE_Y = 190;   // inside: x,z cells -5..+4 = 10 wide, 20 tall
+    private static final int SIZE = HI - LO + 1;
     private static final int WALL_EXTRA = 3;                     // walls stick up above the fill so you can't climb out
-    private static final double REACH = 4.5;
+    private static final double REACH = 5.0;
     private static final BlockState BEDROCK = Blocks.BEDROCK.defaultBlockState();
     private static final BlockState AMETHYST = Blocks.AMETHYST_BLOCK.defaultBlockState();
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
@@ -45,7 +46,7 @@ public final class BuildGame {
     private BuildGame() {}
 
     private static boolean inside(int x, int y, int z) {
-        return Math.abs(x - cx) <= R && Math.abs(z - cz) <= R && y >= BASE_Y && y < BASE_Y + H;
+        return x - cx >= LO && x - cx <= HI && z - cz >= LO && z - cz <= HI && y >= BASE_Y && y < BASE_Y + H;
     }
 
     private static void put(net.minecraft.client.multiplayer.ClientLevel lvl, BlockPos.MutableBlockPos mp, int x, int y, int z, BlockState st) {
@@ -78,9 +79,9 @@ public final class BuildGame {
 
         // build the box: bedrock floor + 4 bedrock walls. Open to the sky so it stays bright inside.
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
-        for (int dx = -R - 1; dx <= R + 1; dx++)
-            for (int dz = -R - 1; dz <= R + 1; dz++) {
-                boolean wall = Math.abs(dx) == R + 1 || Math.abs(dz) == R + 1;
+        for (int dx = LO - 1; dx <= HI + 1; dx++)
+            for (int dz = LO - 1; dz <= HI + 1; dz++) {
+                boolean wall = dx == LO - 1 || dx == HI + 1 || dz == LO - 1 || dz == HI + 1;
                 put(lvl, mp, cx + dx, BASE_Y - 1, cz + dz, BEDROCK);                    // floor (and wall foot)
                 if (wall) for (int y = BASE_Y; y < BASE_Y + H + WALL_EXTRA; y++) put(lvl, mp, cx + dx, y, cz + dz, BEDROCK);
                 else for (int y = BASE_Y; y < BASE_Y + H; y++) {                         // clear the inside
@@ -88,13 +89,13 @@ public final class BuildGame {
                     if (!lvl.getBlockState(mp).isAir()) put(lvl, mp, cx + dx, y, cz + dz, AIR);
                 }
             }
-        total = (2 * R + 1) * (2 * R + 1) * H;
+        total = SIZE * SIZE * H;
         filled = 0;
         topLayer = 0;
 
         // from here on the server hears nothing about where we are or what we do
         PacketGate.block = true;
-        p.setPos(cx + 0.5, BASE_Y, cz + 0.5);
+        p.setPos(cx, BASE_Y, cz);   // the exact middle of the 10x10 floor
         p.xo = p.getX(); p.yo = p.getY(); p.zo = p.getZ();
         p.setDeltaMovement(Vec3.ZERO);
         p.resetFallDistance();
@@ -120,8 +121,8 @@ public final class BuildGame {
         var lvl = mc.level;
         if (lvl != null) {
             BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
-            for (int dx = -R - 1; dx <= R + 1; dx++)
-                for (int dz = -R - 1; dz <= R + 1; dz++)
+            for (int dx = LO - 1; dx <= HI + 1; dx++)
+                for (int dz = LO - 1; dz <= HI + 1; dz++)
                     for (int y = BASE_Y - 1; y < BASE_Y + H + WALL_EXTRA; y++) {
                         mp.set(cx + dx, y, cz + dz);
                         BlockState was = original.get(BlockPos.asLong(cx + dx, y, cz + dz));
@@ -164,8 +165,8 @@ public final class BuildGame {
         if (p.distanceToSqr(lx, ly, lz) > 100) { end(false, false); return; } // the server moved us: give up safely
 
         // keep you inside the box (walls normally do this; this is only a safety net)
-        double nx = Math.max(cx + 0.5 - R + 0.3, Math.min(cx + 0.5 + R - 0.3, p.getX()));
-        double nz = Math.max(cz + 0.5 - R + 0.3, Math.min(cz + 0.5 + R - 0.3, p.getZ()));
+        double nx = Math.max(cx + LO - 0.5, Math.min(cx + HI + 1 + 0.5, p.getX()));
+        double nz = Math.max(cz + LO - 0.5, Math.min(cz + HI + 1 + 0.5, p.getZ()));
         double ny = Math.max(BASE_Y, p.getY());
         if (nx != p.getX() || nz != p.getZ() || ny != p.getY()) { p.setPos(nx, ny, nz); p.resetFallDistance(); }
 
@@ -208,8 +209,8 @@ public final class BuildGame {
         int n = 0, top = 0;
         for (int y = 0; y < H; y++) {
             int row = 0;
-            for (int dx = -R; dx <= R; dx++)
-                for (int dz = -R; dz <= R; dz++) {
+            for (int dx = LO; dx <= HI; dx++)
+                for (int dz = LO; dz <= HI; dz++) {
                     mp.set(cx + dx, BASE_Y + y, cz + dz);
                     if (lvl.getBlockState(mp).is(Blocks.AMETHYST_BLOCK)) row++;
                 }
@@ -278,7 +279,7 @@ public final class BuildGame {
             int bar = pw - 20;
             g.fill(px + 10, py + 134, px + 10 + bar, py + 144, 0xFF222233);
             g.fillGradient(px + 10, py + 134, px + 10 + (int) (bar * Math.min(1.0, total == 0 ? 0 : filled / (double) total)), py + 144, 0xFFC9A6FF, 0xFF8A5CF5);
-            g.centeredText(f, "RIGHT CLICK = place 1 block (reach 4.5)", px + pw / 2, py + 150, 0xFFB388FF);
+            g.centeredText(f, "RIGHT CLICK = place 1 block (reach 5)", px + pw / 2, py + 150, 0xFFB388FF);
             g.centeredText(f, "Jump + place under you to climb", px + pw / 2, py + 161, 0xFF9999BB);
 
             long intro = now - startAt;

@@ -108,6 +108,7 @@ public class PayModClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             JumpGame.lockCamera(mc);
             Giveaway.tick(mc);
+            TpActions.tick(mc);
             PetBody.tick(mc);
             if (mc.level != lastLevel) { lastLevel = mc.level; if (mc.level != null) TextStore.reloadIfEmpty(); }
             while (menuKey.consumeClick()) {
