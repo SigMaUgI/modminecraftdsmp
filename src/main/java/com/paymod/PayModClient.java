@@ -36,6 +36,7 @@ public class PayModClient implements ClientModInitializer {
     private static Supplier<Screen> pending;
     private static boolean pendingForce;
     private static int farmTimer;
+    private static Object lastLevel;
     private static KeyMapping menuKey;
 
     @Override
@@ -68,6 +69,7 @@ public class PayModClient implements ClientModInitializer {
             String s = msg.getString();
             Donations.onMessage(s);
             Claudity.onGameMessage(s);
+            Giveaway.onMessage(s);
         });
         if (ALSO_PLAYER_CHAT) {
             ClientReceiveMessageEvents.CHAT.register((msg, signed, sender, params, ts) -> Donations.onMessage(msg.getString()));
@@ -97,6 +99,7 @@ public class PayModClient implements ClientModInitializer {
             JumpGame.render(g);
             BuildGame.render(g);
             PayGames.render(g);
+            Giveaway.render(g);
             Pet.render(g);
         });
 
@@ -104,7 +107,9 @@ public class PayModClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(BuildGame::tick);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             JumpGame.lockCamera(mc);
+            Giveaway.tick(mc);
             PetBody.tick(mc);
+            if (mc.level != lastLevel) { lastLevel = mc.level; if (mc.level != null) TextStore.reloadIfEmpty(); }
             while (menuKey.consumeClick()) {
                 if (mc.gui.screen() == null) pending = MenuScreen::new;
             }
@@ -142,6 +147,8 @@ public class PayModClient implements ClientModInitializer {
                     .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("test")
                         .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("jump").executes(c -> { PayGames.offer("jump", "Test", 25_000_000L, true); return 1; }))
                         .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("build").executes(c -> { PayGames.offer("build", "Test", 100_000_000L, true); return 1; }))));
+            for (String n : new String[] {"giveaway", "giveaways"})
+                dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal(n).executes(c -> { MenuScreen.showTab(3); pending = MenuScreen::new; return 1; }));
             for (String n : new String[] {"menu", "payshow", "utilities"})
                 dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal(n).executes(c -> { pending = MenuScreen::new; return 1; }));
 
@@ -161,6 +168,7 @@ public class PayModClient implements ClientModInitializer {
                     return 1;
                 })
                 .then(LiteralArgumentBuilder.<FabricClientCommandSource>literal("key")
+                    .executes(c -> { pending = KeyScreen::new; return 1; })
                     .then(RequiredArgumentBuilder.<FabricClientCommandSource, String>argument("key", StringArgumentType.greedyString())
                         .executes(c -> {
                             Config.d.apiKey = StringArgumentType.getString(c, "key").trim();

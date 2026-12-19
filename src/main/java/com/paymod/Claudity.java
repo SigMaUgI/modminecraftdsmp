@@ -87,11 +87,47 @@ public final class Claudity {
 
     // ------------------------------------------------------------------ model call
 
+    private static boolean askedForKey;
+    private static final Random RNG = new Random();
+
+    private static String pick(String... a) { return a[RNG.nextInt(a.length)]; }
+
+    /** Simple replies that work with NO key, so he is never silent. Anything harder needs the key. */
+    private static void offline(String text) {
+        String l = text.toLowerCase().replaceAll("[^a-z' ]", " ").replaceAll("\\s+", " ").trim();
+        String reply, mood = "happy";
+        if (l.matches(".*\\b(can you hear me|do you hear me|you hear me|test|testing|check check)\\b.*"))
+            reply = pick("Loud and clear, gang. I can hear you perfectly.", "Yeah bro, I hear you. Mic is working.");
+        else if (l.matches(".*\\b(what's good|whats good|what is good|what's up|whats up|sup|wassup|how are you|how's it going|how you doing)\\b.*"))
+            reply = pick("What's good, bro? Just floating next to you, living my best life.", "Yo, what's up gang? Chilling. You?", "Ayy what's good! All good over here.");
+        else if (l.matches(".*\\b(who are you|your name|what are you)\\b.*"))
+            reply = pick("I'm Claudity, your little floating homie. Best pet on the server.", "Claudity, bro. I hang out with you and talk too much.");
+        else if (l.matches(".*\\b(thank|thanks|thx|appreciate)\\b.*"))
+            reply = pick("Anytime, gang.", "No problem bro, that's what I'm here for.");
+        else if (l.matches(".*\\b(joke|funny)\\b.*"))
+            reply = pick("Why did the creeper go to therapy? He had too many explosive issues.", "I'd tell you a Nether joke but it's a little too hot for this chat.", "What do you call a sleepy zombie? A snooze-bie.");
+        else if (l.matches(".*\\b(hello|hi|hey|yo|heya)\\b.*"))
+            reply = pick("Yo! What's good, bro?", "Hey gang, what's up?", "What's good! I'm listening.");
+        else if (l.matches(".*\\b(bye|goodbye|later|see you)\\b.*"))
+            reply = pick("Later, gang.", "Peace bro, holler if you need me.");
+        else {
+            mood = "thinking";
+            reply = "I heard you, bro. But for real answers I need my brain key. I opened a little window, just paste the key in there.";
+        }
+        Pet.say(reply, mood);
+        Voice.speak(reply, mood);
+        echo("§6[Claudity] §f" + reply);
+        Voice.keepListening();
+        if (mood.equals("thinking") && !askedForKey) {
+            askedForKey = true;
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> { if (mc.gui.screen() == null) mc.gui.setScreen(new KeyScreen()); });
+        }
+    }
+
     public static void send(String text) {
         if (Config.d.apiKey == null || Config.d.apiKey.isBlank()) {
-            Pet.say("I need your Anthropic API key first. Type /claudity key, then your key. You get one at console.anthropic.com.", "sad");
-            Voice.speak("Bro, I can hear you, but I need your Anthropic API key before I can think. Type slash claudity key, then your key, in chat.", "sad");
-            echo("§e[Claudity] I need your Anthropic API key. Type §f/claudity key YOUR_KEY §e(get one at console.anthropic.com).");
+            offline(text);
             return;
         }
         if (busy) { Pet.say("one sec, still thinking about the last thing", "thinking"); return; }

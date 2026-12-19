@@ -34,8 +34,22 @@ public final class TextStore {
     }
 
     private static void save() {
-        try { Files.writeString(FILE, GSON.toJson(texts)); } catch (Exception ignored) {}
+        try {
+            Files.createDirectories(FILE.getParent());
+            Path tmp = FILE.resolveSibling(FILE.getFileName() + ".tmp");
+            Files.writeString(tmp, GSON.toJson(texts));
+            Files.move(tmp, FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception e) {
+            Dbg.chat("§c[Utilities] Couldn't save your texts: " + e.getMessage());
+        }
     }
+
+    /** Called when you join a world: makes sure your saved texts are loaded. */
+    public static void reloadIfEmpty() {
+        if (texts.isEmpty()) load();
+    }
+
+    public static int count() { return texts.size(); }
 
     public static void add(List<String> lines, float fx, float fy) {
         Placed p = new Placed();

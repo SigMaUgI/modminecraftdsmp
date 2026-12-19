@@ -6,6 +6,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -45,7 +47,10 @@ public final class Voice {
     private static final Pattern MONEY = Pattern.compile("\\$([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*([kKmMbB])?");
 
     private static final String TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-    private static final String CHROMIUM = "130.0.2849.68";
+    private static final String[] FALLBACK_VERSIONS = {"143.0.3650.75", "142.0.3595.53", "134.0.3124.66"};
+    private static volatile String edgeVer;          // the Edge version that worked last time
+    private static volatile String failReason = "";
+    private static boolean told;
 
     private static Process tts, stt;
     private static volatile boolean speaking, micUp, cancel;
@@ -99,7 +104,7 @@ public final class Voice {
     // ------------------------------------------------------------------ talking
 
     public static void speak(String text, String mood) {
-        if (!Config.d.voiceOut) return;
+        if (!Config.d.voiceOut || !Config.d.claudityOn) return;
         final String clean = cleanForSpeech(text);
         if (clean.isEmpty()) return;
         shutUp();
@@ -109,9 +114,23 @@ public final class Voice {
                 speaking = true;
                 try {
                     boolean ok = false;
+                    StringBuilder why = new StringBuilder();
                     try { ok = speakNeural(clean, mood); }
-                    catch (Throwable e) { Dbg.log("neural voice failed: " + e); }
-                    if (!ok && !cancel) { lastEngine = "computer voice"; speakLocal(clean, mood); }
+                    catch (Throwable e) { why.append("Microsoft voice: ").append(e); }
+                    if (!ok && !cancel) {
+                        try { ok = speakPolly(clean); }
+                        catch (Throwable e) { why.append(" | web voice: ").append(e); }
+                    }
+                    if (!ok && !cancel) {
+                        failReason = why.toString();
+                        lastEngine = "computer voice (robot)";
+                        if (!told) {
+                            told = true;
+                            Dbg.chat("§e[Claudity] The natural voices couldn't connect, so I'm using your computer's robot voice. Reason: " + failReason
+                                + "  (send this to Claude to fix it)");
+                        }
+                        speakLocal(clean, mood);
+                    }
                 } finally {
                     speakEnd = System.currentTimeMillis();
                     speaking = false;
@@ -120,6 +139,64 @@ public final class Voice {
         }, "claudity-voice");
         t.setDaemon(true);
         t.start();
+    }
+
+    public static String failReason() { return failReason; }
+
+    /** Backup natural voice #2: a free text-to-speech web voice (MP3), played with Windows' built-in player. */
+    private static boolean speakPolly(String text) throws Exception {
+        String t = text.length() > 450 ? text.substring(0, text.lastIndexOf(' ', 450) > 100 ? text.lastIndexOf(' ', 450) : 450) : text;
+        String url = "https://api.streamelements.com/kappa/v2/speech?voice=" + Config.d.webVoice + "&text="
+            + java.net.URLEncoder.encode(t, StandardCharsets.UTF_8);
+        HttpResponse<byte[]> r = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build()
+            .send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).header("User-Agent", "Mozilla/5.0").GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        if (r.statusCode() != 200 || r.body().length < 2000) throw new IllegalStateException("HTTP " + r.statusCode());
+        if (cancel) return true;
+        java.nio.file.Path f = java.nio.file.Files.createTempFile("claudity", ".mp3");
+        try {
+            java.nio.file.Files.write(f, r.body());
+            ProcessBuilder pb;
+            if (WIN) {
+                pb = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Sta", "-ExecutionPolicy", "Bypass", "-EncodedCommand", ps(
+                    "Add-Type -AssemblyName PresentationCore; $p=New-Object System.Windows.Media.MediaPlayer; $p.Open([uri]$env:CLAUDITY_FILE); $p.Volume=1.0; "
+                    + "$n=0; while(-not $p.NaturalDuration.HasTimeSpan -and $n -lt 50){Start-Sleep -Milliseconds 100; $n++}; $p.Play(); "
+                    + "if($p.NaturalDuration.HasTimeSpan){Start-Sleep -Milliseconds ([int]$p.NaturalDuration.TimeSpan.TotalMilliseconds + 400)}else{Start-Sleep 6}; $p.Close()"));
+                pb.environment().put("CLAUDITY_FILE", f.toAbsolutePath().toString());
+            } else if (MAC) {
+                pb = new ProcessBuilder("afplay", f.toAbsolutePath().toString());
+            } else {
+                pb = new ProcessBuilder("sh", "-c", "mpg123 -q \"$CLAUDITY_FILE\" || ffplay -nodisp -autoexit -loglevel quiet \"$CLAUDITY_FILE\"");
+                pb.environment().put("CLAUDITY_FILE", f.toAbsolutePath().toString());
+            }
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            tts = p;
+            lastEngine = "web voice " + Config.d.webVoice;
+            p.getInputStream().transferTo(java.io.OutputStream.nullOutputStream());
+            int code = p.waitFor();
+            if (code != 0 && !cancel) throw new IllegalStateException("player exit " + code);
+            return true;
+        } finally {
+            try { java.nio.file.Files.deleteIfExists(f); } catch (Exception ignored) {}
+        }
+    }
+
+    /** The current Edge version number (the voice service checks it), fetched live so it never goes stale. */
+    private static String[] versionsToTry() {
+        java.util.List<String> v = new java.util.ArrayList<>();
+        if (edgeVer != null) v.add(edgeVer);
+        try {
+            HttpResponse<String> r = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build()
+                .send(HttpRequest.newBuilder(URI.create("https://edgeupdates.microsoft.com/api/products")).timeout(Duration.ofSeconds(5)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            String b = r.body();
+            int i = b.indexOf("\"Product\":\"Stable\"");
+            Matcher m = Pattern.compile("\"ProductVersion\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+\\.\\d+)\"").matcher(b);
+            if (i >= 0 && m.find(i) && !v.contains(m.group(1))) v.add(m.group(1));
+        } catch (Exception ignored) {}
+        for (String f : FALLBACK_VERSIONS) if (!v.contains(f)) v.add(f);
+        return v.toArray(new String[0]);
     }
 
     private static String esc(String s) {
@@ -132,7 +209,16 @@ public final class Voice {
             case "sad" -> -8; case "angry" -> 6; case "laughing", "happy" -> 4; case "surprised" -> 8; case "smug" -> -4; default -> 0;
         };
         int pitch = switch (mood == null ? "" : mood) { case "sad" -> -4; case "surprised", "laughing" -> 4; default -> 0; };
-        byte[] pcm = synth(text, Config.d.voice, rate, pitch);
+        byte[] pcm = null;
+        Exception last = null;
+        for (String ver : versionsToTry()) {
+            try {
+                pcm = synth(text, Config.d.voice, rate, pitch, ver);
+                if (pcm != null && pcm.length > 2000) { edgeVer = ver; break; }
+            } catch (Exception e) { last = e; }
+            if (cancel) return true;
+        }
+        if ((pcm == null || pcm.length < 2000) && last != null) throw last;
         if (pcm == null || pcm.length < 2000 || cancel) return false;
         lastEngine = "neural " + Config.d.voice;
         AudioFormat fmt = new AudioFormat(24000f, 16, 1, true, false);
@@ -207,18 +293,18 @@ public final class Voice {
     }
 
     /** Returns raw 24kHz 16-bit mono PCM, or null. */
-    private static byte[] synth(String text, String voice, int ratePct, int pitchHz) throws Exception {
+    private static byte[] synth(String text, String voice, int ratePct, int pitchHz, String chromium) throws Exception {
         String conn = UUID.randomUUID().toString().replace("-", "");
         String url = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=" + TOKEN
-            + "&ConnectionId=" + conn + "&Sec-MS-GEC=" + gec() + "&Sec-MS-GEC-Version=1-" + CHROMIUM;
+            + "&ConnectionId=" + conn + "&Sec-MS-GEC=" + gec() + "&Sec-MS-GEC-Version=1-" + chromium;
         Collector c = new Collector();
         HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build();
         WebSocket ws = http.newWebSocketBuilder()
             .header("Pragma", "no-cache")
             .header("Cache-Control", "no-cache")
             .header("Origin", "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + CHROMIUM
-                + " Safari/537.36 Edg/" + CHROMIUM)
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromium.split("\\.")[0]
+                + ".0.0.0 Safari/537.36 Edg/" + chromium.split("\\.")[0] + ".0.0.0")
             .connectTimeout(Duration.ofSeconds(6))
             .buildAsync(URI.create(url), c).get(8, TimeUnit.SECONDS);
         String ts = Instant.now().toString();
@@ -231,6 +317,7 @@ public final class Voice {
         ws.sendText("X-RequestId:" + UUID.randomUUID().toString().replace("-", "") + "\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:" + ts
             + "Z\r\nPath:ssml\r\n\r\n" + ssml, true).get(5, TimeUnit.SECONDS);
         try { c.done.get(25, TimeUnit.SECONDS); }
+        catch (java.util.concurrent.ExecutionException ee) { throw new IllegalStateException("connection refused: " + ee.getCause()); }
         finally { try { ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye"); } catch (Exception ignored) {} }
         byte[] wav = c.audio.toByteArray();
         // skip the WAV header: audio samples start 8 bytes after the "data" tag
@@ -297,7 +384,7 @@ public final class Voice {
                     String ln;
                     while ((ln = r.readLine()) != null) {
                         ln = ln.trim();
-                        if (ln.equals("__READY__")) { micUp = true; Dbg.log("mic is on"); }
+                        if (ln.equals("__READY__")) { micUp = true; Dbg.chat("§a[Claudity] Mic is on. Just say \"hey claude\" and talk to me."); }
                         else if (ln.startsWith("__ERR__")) { micUp = false; Pet.say("Mic problem: " + ln.substring(7).trim() + ". Check Windows Settings > Privacy > Microphone and Speech.", "sad"); }
                         else if (!ln.isEmpty()) onHeard(ln);
                     }
@@ -321,8 +408,8 @@ public final class Voice {
 
     private static void onHeard(String raw) {
         long now = System.currentTimeMillis();
-        Dbg.log("heard: " + raw);
         if (speaking || now - speakEnd < 1300) return; // never listen to himself
+        Pet.heard(raw);
         String text = fixHeard(raw);
         Matcher m = WAKE.matcher(text);
         boolean woke = m.find() && m.end() > 0;

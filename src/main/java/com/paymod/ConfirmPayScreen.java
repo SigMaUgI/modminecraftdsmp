@@ -20,6 +20,15 @@ public class ConfirmPayScreen extends Screen {
     private int px, py;
     private static final int PW = 300, PH = 150;
 
+    private Runnable onYes, onCancel;
+    private boolean decided;
+
+    public ConfirmPayScreen(String user, long amount, String raw, String command, String tag, Runnable onYes, Runnable onCancel) {
+        this(user, amount, raw, command, tag);
+        this.onYes = onYes;
+        this.onCancel = onCancel;
+    }
+
     public ConfirmPayScreen(String user, long amount, String raw, String command, String tag) {
         super(Component.literal("Confirm payment"));
         this.user = user;
@@ -43,8 +52,16 @@ public class ConfirmPayScreen extends Screen {
     private void yes() {
         if (!yesReady()) return;
         Dbg.log("confirm: YES -> /" + command);
+        decided = true;
         onClose();
         send(command);
+        if (onYes != null) onYes.run();
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        if (!decided && onCancel != null) { decided = true; onCancel.run(); }   // No / Esc
     }
 
     private void no() {

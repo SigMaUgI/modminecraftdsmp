@@ -17,7 +17,8 @@ public final class Pet {
     private static volatile long bubbleStart, bubbleUntil;
     private static volatile boolean thinking;
     private static volatile long lastActive = System.currentTimeMillis();
-    private static volatile long hopStart, transformUntil, bannerUntil;
+    private static volatile long hopStart, transformUntil, bannerUntil, heardUntil;
+    private static volatile String heard = "";
 
     private static final Random RNG = new Random();
 
@@ -96,6 +97,12 @@ public final class Pet {
     public static void think(boolean t) {
         thinking = t;
         if (t) lastActive = System.currentTimeMillis();
+    }
+
+    /** Shows what the microphone just heard, so you can tell it is working. */
+    public static void heard(String text) {
+        heard = text;
+        heardUntil = System.currentTimeMillis() + 5000;
     }
 
     public static boolean transformed() { return System.currentTimeMillis() < transformUntil; }
@@ -248,7 +255,7 @@ public final class Pet {
         int W = g.guiWidth(), H = g.guiHeight();
         boolean ultra = transformed();
         boolean talking = now < bubbleUntil && !bubble.isEmpty();
-        boolean active = talking || thinking || Voice.listening() || Voice.isSpeaking() || ultra || now < bannerUntil;
+        boolean active = talking || thinking || now < heardUntil || Voice.listening() || Voice.isSpeaking() || ultra || now < bannerUntil;
         boolean bodyInWorld = PetBody.working();
         // with a working in-world follower the screen version only appears while he is doing something
         if (bodyInWorld && !active) return;
@@ -285,6 +292,15 @@ public final class Pet {
             g.fill(chx, chy, chx + cw, chy + 11, 0xF0101820);
             g.fill(chx + 4, chy + 4, chx + 7, chy + 7, (now / 300) % 2 == 0 ? 0xFFFFFFFF : 0xFF666666);
             g.text(f, chip, chx + 10, chy + 2, 0xFFFFFFFF, true);
+        }
+
+        if (now < heardUntil) {
+            String hs = "heard: " + heard;
+            if (hs.length() > 60) hs = hs.substring(0, 60) + "...";
+            int hw = f.width(hs) + 12, hx = (int) cx - 30, hy = (int) cy + 44;
+            g.fill(hx - 1, hy - 1, hx + hw + 1, hy + 13, 0xFF55FF77);
+            g.fill(hx, hy, hx + hw, hy + 12, 0xF0101820);
+            g.text(f, hs, hx + 6, hy + 2, 0xFFCFFFD8, true);
         }
 
         // speech bubble with typewriter text

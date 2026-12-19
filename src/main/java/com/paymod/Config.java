@@ -16,6 +16,7 @@ public final class Config {
         public String apiKey = "";
         public String model = "claude-opus-5-5";
         public String voice = "en-US-AndrewNeural";
+        public String webVoice = "Brian";
         public int voiceRate = 8;
     }
 

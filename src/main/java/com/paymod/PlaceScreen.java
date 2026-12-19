@@ -32,7 +32,7 @@ public class PlaceScreen extends Screen {
         placed = true;
         double top = y - lines.size() * 11 * TextStore.SCALE / 2.0;
         TextStore.add(lines, (float) (x / width), (float) (top / height));
-        Dbg.log("text placed at " + (int) x + "," + (int) y);
+        Dbg.chat("§a[Utilities] Text placed and saved. It will be here every time you join.");
         onClose();
     }
 

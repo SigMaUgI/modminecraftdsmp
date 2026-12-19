@@ -14,7 +14,7 @@ public final class PayGames {
 
     private PayGames() {}
 
-    public static boolean busy() { return JumpGame.active || BuildGame.active; }
+    public static boolean busy() { return JumpGame.active || BuildGame.active || Giveaway.active(); }
 
     public static void offer(String type, String user, long amount, boolean force) {
         if (!force && !Config.d.payIcon) return;
@@ -24,7 +24,11 @@ public final class PayGames {
     }
 
     private static void start(Req r) {
-        boolean ok = r.type.equals("jump") ? JumpGame.begin(r.user, r.amount) : BuildGame.begin(r.user, r.amount);
+        boolean ok = switch (r.type) {
+            case "jump" -> JumpGame.begin(r.user, r.amount);
+            case "giveaway" -> Giveaway.begin(50_000_000L, 5, 120, true, r.user);
+            default -> BuildGame.begin(r.user, r.amount);
+        };
         if (!ok) queue.clear();
     }
 
@@ -48,6 +52,7 @@ public final class PayGames {
         nextAt = 0;
         JumpGame.abort();
         BuildGame.abort();
+        Giveaway.cancelQuiet();
     }
 
     public static void render(GuiGraphicsExtractor g) {
@@ -55,6 +60,7 @@ public final class PayGames {
         if (!busy() && nextAt == 0) {
             JumpGame.drawIcon(g, 6, 6);
             BuildGame.drawIcon(g, 6, 56);
+            Giveaway.drawIcon(g, 6, 106);
             return;
         }
         if (queue.isEmpty()) return;
@@ -64,7 +70,7 @@ public final class PayGames {
         g.text(f, "UP NEXT", 8, 8, 0xFFFFD700, true);
         int i = 0;
         for (Req r : queue) {
-            g.text(f, (i + 1) + ". " + (r.type.equals("jump") ? "Jumping jacks" : "Build cone") + " - " + r.user, 8, 19 + i * 11, 0xFFFFFFFF, true);
+            g.text(f, (i + 1) + ". " + (r.type.equals("jump") ? "Jumping jacks" : r.type.equals("giveaway") ? "Giveaway" : "Fill a massive area") + " - " + r.user, 8, 19 + i * 11, 0xFFFFFFFF, true);
             if (++i >= 6) break;
         }
     }

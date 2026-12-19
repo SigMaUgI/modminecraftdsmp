@@ -1,6 +1,7 @@
 package com.paymod;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -11,35 +12,29 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * $100M = fill a 50-tall, 15-wide cone high in the sky with amethyst, one block at a time. 100% client side:
- * the server never hears about the movement or the blocks, so for the server you stay where you were.
+ * $100M = a bedrock box high in the sky: 15 x 15 wide and 50 tall. You are teleported inside it and WALK like normal
+ * (gravity, jumping, no flying). Fill the whole inside with amethyst, one block per click, only within your normal reach.
+ * Climb by jumping and placing blocks under your feet.
+ * 100% client side: the server never hears about the movement or the blocks, so for the server you stay where you were.
  */
 public final class BuildGame {
     public static boolean active = false;
 
-    private static final int R = 7, H = 50, BASE_Y = 190;   // 15 blocks wide (-7..+7), 50 tall
+    private static final int R = 7, H = 50, BASE_Y = 190;      // inside: x,z from -7..+7 (15 wide), 50 tall
+    private static final int WALL_EXTRA = 3;                     // walls stick up above the fill so you can't climb out
+    private static final double REACH = 4.5;
+    private static final BlockState BEDROCK = Blocks.BEDROCK.defaultBlockState();
     private static final BlockState AMETHYST = Blocks.AMETHYST_BLOCK.defaultBlockState();
-    /** Purple glass if this version still has it under a known name, otherwise any glass. */
-    private static final Block GLASS_BLOCK = findGlass();
-    private static final BlockState GLASS = GLASS_BLOCK.defaultBlockState();
+    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
 
-    private static Block findGlass() {
-        for (String want : new String[] {"purple_stained_glass", "purple_glass", "glass"})
-            for (Block b : BuiltInRegistries.BLOCK)
-                if (BuiltInRegistries.BLOCK.getKey(b).getPath().equals(want)) return b;
-        return Blocks.STONE;
-    }
-
-    private static long[] interior = new long[0], shell = new long[0];
-    private static final Set<Long> interiorSet = new HashSet<>();
-    private static int filled, total, cx, cz, tickN;
+    private static final Map<Long, BlockState> original = new HashMap<>();   // what was there before, restored at the end
+    private static int filled, total, topLayer, cx, cz, tickN, placeCd;
     private static double sx, sy, sz, lx, ly, lz;
     private static float syaw, spitch;
     private static ItemStack[] savedInv;
@@ -49,8 +44,15 @@ public final class BuildGame {
 
     private BuildGame() {}
 
-    private static boolean at(boolean[][][] a, int y, int dx, int dz) {
-        return y >= 0 && y < H && dx >= 0 && dx <= 2 * R && dz >= 0 && dz <= 2 * R && a[y][dx][dz];
+    private static boolean inside(int x, int y, int z) {
+        return Math.abs(x - cx) <= R && Math.abs(z - cz) <= R && y >= BASE_Y && y < BASE_Y + H;
+    }
+
+    private static void put(net.minecraft.client.multiplayer.ClientLevel lvl, BlockPos.MutableBlockPos mp, int x, int y, int z, BlockState st) {
+        mp.set(x, y, z);
+        BlockState old = lvl.getBlockState(mp);
+        if (!old.isAir()) original.putIfAbsent(BlockPos.asLong(x, y, z), old);
+        lvl.setBlock(mp, st, 3);
     }
 
     /** Returns false if it could not start. */
@@ -60,7 +62,9 @@ public final class BuildGame {
         var lvl = mc.level;
         if (p == null || lvl == null || active) return false;
         if (!PacketGate.hooked) {
-            Pet.say("I can't start the build game safely (the movement block isn't active), so I skipped it. Tell Claude it's broken.", "sad");
+            Pet.say("I can't start the build game safely, the movement block isn't active, so I skipped it.", "sad");
+            Voice.speak("I can't start the build game safely, so I skipped it.", "sad");
+            Dbg.chat("§c[Utilities] Build game skipped: the movement-block hook didn't load, so it can't be done safely. Send Claude the log.");
             return false;
         }
         sx = p.getX(); sy = p.getY(); sz = p.getZ();
@@ -70,43 +74,29 @@ public final class BuildGame {
         for (int i = 0; i < savedInv.length; i++) savedInv[i] = inv.getItem(i).copy();
         cx = p.getBlockX();
         cz = p.getBlockZ();
+        original.clear();
 
-        boolean[][][] in = new boolean[H][2 * R + 1][2 * R + 1];
-        for (int y = 0; y < H; y++) {
-            double r = R * (1.0 - y / (double) H);
-            for (int dx = -R; dx <= R; dx++)
-                for (int dz = -R; dz <= R; dz++) in[y][dx + R][dz + R] = dx * dx + dz * dz <= r * r;
-        }
-        List<Long> inter = new ArrayList<>(), sh = new ArrayList<>();
+        // build the box: bedrock floor + 4 bedrock walls. Open to the sky so it stays bright inside.
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
-        for (int y = 0; y < H; y++)
-            for (int dx = -R; dx <= R; dx++)
-                for (int dz = -R; dz <= R; dz++) {
-                    int ix = dx + R, iz = dz + R;
-                    if (!in[y][ix][iz]) continue;
-                    boolean edge = !at(in, y - 1, ix, iz) || !at(in, y + 1, ix, iz) || !at(in, y, ix - 1, iz)
-                        || !at(in, y, ix + 1, iz) || !at(in, y, ix, iz - 1) || !at(in, y, ix, iz + 1);
-                    int wx = cx + dx, wy = BASE_Y + y, wz = cz + dz;
-                    mp.set(wx, wy, wz);
-                    boolean air = lvl.getBlockState(mp).isAir();
-                    if (edge) {
-                        if (air) { lvl.setBlock(mp, GLASS, 3); sh.add(BlockPos.asLong(wx, wy, wz)); }
-                    } else if (air) inter.add(BlockPos.asLong(wx, wy, wz));
+        for (int dx = -R - 1; dx <= R + 1; dx++)
+            for (int dz = -R - 1; dz <= R + 1; dz++) {
+                boolean wall = Math.abs(dx) == R + 1 || Math.abs(dz) == R + 1;
+                put(lvl, mp, cx + dx, BASE_Y - 1, cz + dz, BEDROCK);                    // floor (and wall foot)
+                if (wall) for (int y = BASE_Y; y < BASE_Y + H + WALL_EXTRA; y++) put(lvl, mp, cx + dx, y, cz + dz, BEDROCK);
+                else for (int y = BASE_Y; y < BASE_Y + H; y++) {                         // clear the inside
+                    mp.set(cx + dx, y, cz + dz);
+                    if (!lvl.getBlockState(mp).isAir()) put(lvl, mp, cx + dx, y, cz + dz, AIR);
                 }
-        interior = inter.stream().mapToLong(Long::longValue).toArray();
-        shell = sh.stream().mapToLong(Long::longValue).toArray();
-        interiorSet.clear();
-        interiorSet.addAll(inter);
-        total = interior.length;
+            }
+        total = (2 * R + 1) * (2 * R + 1) * H;
         filled = 0;
+        topLayer = 0;
 
         // from here on the server hears nothing about where we are or what we do
         PacketGate.block = true;
-        p.setPos(cx + 0.5, BASE_Y + 8, cz + 0.5);
+        p.setPos(cx + 0.5, BASE_Y, cz + 0.5);
         p.xo = p.getX(); p.yo = p.getY(); p.zo = p.getZ();
         p.setDeltaMovement(Vec3.ZERO);
-        p.setNoGravity(true);
-        p.noPhysics = true;
         p.resetFallDistance();
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.AMETHYST_BLOCK, 64));
         lx = p.getX(); ly = p.getY(); lz = p.getZ();
@@ -116,6 +106,7 @@ public final class BuildGame {
         startAt = System.currentTimeMillis();
         doneAt = 0;
         tickN = 0;
+        placeCd = 0;
         active = true;
         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f));
         return true;
@@ -129,18 +120,18 @@ public final class BuildGame {
         var lvl = mc.level;
         if (lvl != null) {
             BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
-            for (int dx = -R - 22; dx <= R + 22; dx++)
-                for (int y = BASE_Y - 14; y <= BASE_Y + H + 26; y++)
-                    for (int dz = -R - 22; dz <= R + 22; dz++) {
+            for (int dx = -R - 1; dx <= R + 1; dx++)
+                for (int dz = -R - 1; dz <= R + 1; dz++)
+                    for (int y = BASE_Y - 1; y < BASE_Y + H + WALL_EXTRA; y++) {
                         mp.set(cx + dx, y, cz + dz);
-                        BlockState st = lvl.getBlockState(mp);
-                        if (st.is(Blocks.AMETHYST_BLOCK) || st.is(GLASS_BLOCK))
-                            lvl.setBlock(mp, Blocks.AIR.defaultBlockState(), 3);
+                        BlockState was = original.get(BlockPos.asLong(cx + dx, y, cz + dz));
+                        BlockState now = lvl.getBlockState(mp);
+                        if (was != null) lvl.setBlock(mp, was, 3);
+                        else if (now.is(Blocks.BEDROCK) || now.is(Blocks.AMETHYST_BLOCK)) lvl.setBlock(mp, AIR, 3);
                     }
         }
+        original.clear();
         if (p != null) {
-            p.setNoGravity(false);
-            p.noPhysics = false;
             p.setDeltaMovement(Vec3.ZERO);
             p.resetFallDistance();
             if (savedInv != null) {
@@ -156,9 +147,6 @@ public final class BuildGame {
         }
         PacketGate.block = false;
         active = false;
-        interior = new long[0];
-        shell = new long[0];
-        interiorSet.clear();
         savedInv = null;
         if (success) {
             doneAt = System.currentTimeMillis();
@@ -167,75 +155,69 @@ public final class BuildGame {
         PayGames.ended(success);
     }
 
-    /** END of every client tick: flight, fast placing, progress. */
+    /** END of every client tick: block placing, keeping you inside, progress. */
     public static void tick(Minecraft mc) {
         if (!active) return;
         var p = mc.player;
         var lvl = mc.level;
-        if (p == null || lvl == null) { PacketGate.block = false; active = false; PayGames.ended(false); return; }
-        if (p.distanceToSqr(lx, ly, lz) > 36) { end(false, false); return; } // the server moved us: give up safely
+        if (p == null || lvl == null) { PacketGate.block = false; active = false; original.clear(); PayGames.ended(false); return; }
+        if (p.distanceToSqr(lx, ly, lz) > 100) { end(false, false); return; } // the server moved us: give up safely
 
-        var o = mc.options;
-        // free flight
-        double rad = Math.toRadians(p.getYRot());
-        double fx = -Math.sin(rad), fz = Math.cos(rad);
-        double mx = 0, mz = 0, my = 0;
-        if (o.keyUp.isDown()) { mx += fx; mz += fz; }
-        if (o.keyDown.isDown()) { mx -= fx; mz -= fz; }
-        if (o.keyLeft.isDown()) { mx += fz; mz -= fx; }
-        if (o.keyRight.isDown()) { mx -= fz; mz += fx; }
-        if (o.keyJump.isDown()) my += 1;
-        if (o.keyShift.isDown()) my -= 1;
-        double len = Math.sqrt(mx * mx + mz * mz);
-        if (len > 1e-4) { mx /= len; mz /= len; }
-        double sp = o.keySprint.isDown() ? 1.4 : 0.6;
-        p.setNoGravity(true);
-        p.setDeltaMovement(mx * sp, my * sp * 0.8, mz * sp);
-        p.resetFallDistance();
+        // keep you inside the box (walls normally do this; this is only a safety net)
+        double nx = Math.max(cx + 0.5 - R + 0.3, Math.min(cx + 0.5 + R - 0.3, p.getX()));
+        double nz = Math.max(cz + 0.5 - R + 0.3, Math.min(cz + 0.5 + R - 0.3, p.getZ()));
+        double ny = Math.max(BASE_Y, p.getY());
+        if (nx != p.getX() || nz != p.getZ() || ny != p.getY()) { p.setPos(nx, ny, nz); p.resetFallDistance(); }
 
-        // always have a full stack
+        // always have a full stack of amethyst in hand
         ItemStack held = p.getMainHandItem();
         if (!held.is(Items.AMETHYST_BLOCK) || held.getCount() < 32)
             p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.AMETHYST_BLOCK, 64));
 
-        // stay near the cone
-        double nx = Math.max(cx + 0.5 - (R + 12), Math.min(cx + 0.5 + (R + 12), p.getX()));
-        double ny = Math.max(BASE_Y - 4, Math.min(BASE_Y + H + 12, p.getY()));
-        double nz = Math.max(cz + 0.5 - (R + 12), Math.min(cz + 0.5 + (R + 12), p.getZ()));
-        if (nx != p.getX() || ny != p.getY() || nz != p.getZ()) p.setPos(nx, ny, nz);
-
-        // ONE amethyst block per placement: the block you aim at (nearest solid block), placed on its face.
-        // Hold right click and it keeps placing one block per tick.
-        boolean use = o.keyUse.isDown() && mc.gui.screen() == null;
-        if (use) {
+        // ONE block per placement, only inside your reach, only inside the box. Hold right click to keep placing.
+        if (placeCd > 0) placeCd--;
+        boolean use = mc.options.keyUse.isDown() && mc.gui.screen() == null;
+        if (use && placeCd == 0) {
             Vec3 eye = p.getEyePosition();
             Vec3 look = p.getLookAngle();
-            BlockPos target = null;
-            BlockPos prev = null;
-            for (double d = 0.5; d <= 6.0; d += 0.25) {
+            BlockPos prev = null, target = null;
+            for (double d = 0.3; d <= REACH; d += 0.1) {
                 BlockPos q = BlockPos.containing(eye.add(look.scale(d)));
                 if (q.equals(prev)) continue;
                 if (!lvl.getBlockState(q).isAir()) { target = prev; break; }
                 prev = q;
             }
-            if (target == null) target = BlockPos.containing(eye.add(look.scale(4.0)));   // nothing in reach: place in the air ahead
-            if (target != null && interiorSet.contains(target.asLong()) && lvl.getBlockState(target).isAir()) {
-                lvl.setBlock(target, AMETHYST, 3);
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_PLACE, 0.9f + (tickN % 5) * 0.05f));
+            if (target != null && inside(target.getX(), target.getY(), target.getZ()) && lvl.getBlockState(target).isAir()) {
+                AABB me = p.getBoundingBox();
+                boolean blocked = me.intersects(target.getX(), target.getY(), target.getZ(), target.getX() + 1, target.getY() + 1, target.getZ() + 1);
+                if (!blocked) {
+                    lvl.setBlock(target, AMETHYST, 3);
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_PLACE, 0.9f + (tickN % 5) * 0.05f));
+                    placeCd = 1;
+                }
             }
         }
 
-        if (tickN++ % 5 == 0) {
-            BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
-            int n = 0;
-            for (long k : interior) {
-                mp.set(BlockPos.getX(k), BlockPos.getY(k), BlockPos.getZ(k));
-                if (lvl.getBlockState(mp).is(Blocks.AMETHYST_BLOCK)) n++;
-            }
-            filled = n;
-            if (total > 0 && filled * 100L >= total * 99L) { end(true, true); return; }
-        }
+        if (tickN++ % 8 == 0) scan(lvl);
+        if (total > 0 && filled * 100L >= total * 99L) { end(true, true); return; }
         lx = p.getX(); ly = p.getY(); lz = p.getZ();
+    }
+
+    private static void scan(net.minecraft.client.multiplayer.ClientLevel lvl) {
+        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
+        int n = 0, top = 0;
+        for (int y = 0; y < H; y++) {
+            int row = 0;
+            for (int dx = -R; dx <= R; dx++)
+                for (int dz = -R; dz <= R; dz++) {
+                    mp.set(cx + dx, BASE_Y + y, cz + dz);
+                    if (lvl.getBlockState(mp).is(Blocks.AMETHYST_BLOCK)) row++;
+                }
+            n += row;
+            if (row > 0) top = y + 1;
+        }
+        filled = n;
+        topLayer = top;
     }
 
     // ------------------------------------------------------------------ drawing
@@ -246,17 +228,25 @@ public final class BuildGame {
         g.fill(x, y, x + w, y + 1, 0x40FFFFFF);
     }
 
+    /** Icon: YOU placing amethyst blocks. */
     public static void drawIcon(GuiGraphicsExtractor g, int x, int y) {
         Font f = Minecraft.getInstance().font;
-        panel(g, x, y, 128, 44, 0xFFB388FF);
+        long now = System.currentTimeMillis();
+        panel(g, x, y, 156, 44, 0xFFB388FF);
+        // your own skin, reaching forward to place a block
+        float reach = (float) ((Math.sin(now / 240.0) + 1) / 2);
+        Doll.draw(g, x + 16, y + 4, 1.1f, 0.18f + reach * 0.12f);
+        // the block pops in front of the hand, with little sparkles
+        int bx = x + 30, by = y + 17 - (int) (reach * 3);
         g.pose().pushMatrix();
-        g.pose().translate(x + 8, y + 8);
-        g.pose().scale(1.8f, 1.8f);
+        g.pose().translate(bx, by);
+        g.pose().scale(1.0f, 1.0f);
         g.item(new ItemStack(Items.AMETHYST_BLOCK), 0, 0);
         g.pose().popMatrix();
-        Money.text(g, f, "$100M", x + 46, y + 7, 1.3f, Money.GREEN);
-        g.text(f, "= fill the sky", x + 46, y + 21, 0xFFFFFFFF, true);
-        g.text(f, "cone", x + 46, y + 31, 0xFFFFFFFF, true);
+        if (reach > 0.6f) { g.fill(bx + 15, by - 1, bx + 17, by + 1, 0xFFFFFFFF); g.fill(bx + 17, by + 3, bx + 18, by + 4, 0xFFD9B8FF); }
+        Money.text(g, f, "$100M", x + 56, y + 5, 1.3f, Money.GREEN);
+        g.text(f, "FILL A MASSIVE", x + 56, y + 19, 0xFFFFFFFF, true);
+        g.text(f, "AREA", x + 56, y + 31, 0xFFB388FF, true);
     }
 
     public static void render(GuiGraphicsExtractor g) {
@@ -266,33 +256,43 @@ public final class BuildGame {
         int W = g.guiWidth(), H2 = g.guiHeight();
 
         if (active) {
-            int pw = 176, ph = 150, px = W - pw - 12, py = H2 / 2 - ph / 2;
+            int pw = 178, ph = 176, px = W - pw - 12, py = H2 / 2 - ph / 2;
             panel(g, px, py, pw, ph, 0xFFB388FF);
+            Fx.sparkles(g, px, py, pw, ph, 6, now);
             Money.centered(g, f, "BUILD CHALLENGE", px + pw / 2, py + 8, 1.2f, 0xFFB388FF);
-            g.pose().pushMatrix();
-            g.pose().translate(px + pw / 2f - 24, py + 24);
-            g.pose().scale(3f, 3f);
-            g.item(new ItemStack(Items.AMETHYST_BLOCK), 0, 0);
-            g.pose().popMatrix();
+
+            // side view of the box: fills from the bottom up
+            int bx = px + 12, by = py + 26, bw = 26, bh = 100;
+            g.fill(bx - 1, by - 1, bx + bw + 1, by + bh + 1, 0xFF55505F);
+            g.fill(bx, by, bx + bw, by + bh, 0xFF14101E);
+            int fh = (int) (bh * Math.min(1.0, topLayer / (double) H));
+            g.fillGradient(bx, by + bh - fh, bx + bw, by + bh, 0xFFC9A6FF, 0xFF7A4CE0);
+            g.fill(bx, by + bh - 1, bx + bw, by + bh, 0xFF000000);   // bedrock floor
+
             int pct = total == 0 ? 0 : (int) Math.min(100, filled * 100L / total);
-            int bw = pw - 20;
-            g.fill(px + 10, py + 80, px + 10 + bw, py + 92, 0xFF222233);
-            g.fillGradient(px + 10, py + 80, px + 10 + (int) (bw * Math.min(1.0, total == 0 ? 0 : filled / (double) total)), py + 92, 0xFFC9A6FF, 0xFF8A5CF5);
-            Money.centered(g, f, pct + "%", px + pw / 2, py + 98, 1.6f, 0xFFFFFFFF);
-            g.centeredText(f, String.format("%,d / %,d blocks", filled, total), px + pw / 2, py + 118, 0xFFCCCCDD);
-            g.centeredText(f, "RIGHT CLICK = place 1 block (hold = fast)", px + pw / 2, py + 130, 0xFFB388FF);
-            g.centeredText(f, "WASD fly, Space up, Shift down, Ctrl fast", px + pw / 2, py + 140, 0xFF9999BB);
+            Money.centered(g, f, pct + "%", px + 108, py + 34, 2.4f, 0xFFFFFFFF);
+            g.centeredText(f, "Height " + topLayer + " / " + H, px + 108, py + 62, 0xFFE0D0FF);
+            g.centeredText(f, String.format("%,d / %,d", filled, total), px + 108, py + 76, 0xFFCCCCDD);
+            g.centeredText(f, "blocks", px + 108, py + 88, 0xFF9999BB);
+
+            int bar = pw - 20;
+            g.fill(px + 10, py + 134, px + 10 + bar, py + 144, 0xFF222233);
+            g.fillGradient(px + 10, py + 134, px + 10 + (int) (bar * Math.min(1.0, total == 0 ? 0 : filled / (double) total)), py + 144, 0xFFC9A6FF, 0xFF8A5CF5);
+            g.centeredText(f, "RIGHT CLICK = place 1 block (reach 4.5)", px + pw / 2, py + 150, 0xFFB388FF);
+            g.centeredText(f, "Jump + place under you to climb", px + pw / 2, py + 161, 0xFF9999BB);
 
             long intro = now - startAt;
-            if (intro < 3500) {
-                int a = (int) (255 * Math.min(1.0, (3500 - intro) / 900.0));
+            if (intro < 3800) {
+                int a = (int) (255 * Math.min(1.0, (3800 - intro) / 900.0));
                 Money.centered(g, f, "BUILD CHALLENGE", W / 2, H2 / 4, 3f, (a << 24) | 0xB388FF);
                 g.centeredText(f, donor + " paid you", W / 2, H2 / 4 + 32, (a << 24) | 0xFFFFFF);
                 Money.drawCentered(g, f, amount, W / 2, H2 / 4 + 44, 2f, (a << 24) | 0xFFFFFF);
-                g.centeredText(f, "Fly inside the cone and place amethyst blocks to fill it!", W / 2, H2 / 4 + 66, (a << 24) | 0xDDDDEE);
+                g.centeredText(f, "Fill the whole bedrock box with amethyst. Walk, jump and build up!", W / 2, H2 / 4 + 66, (a << 24) | 0xDDDDEE);
             }
         }
-        if (doneAt != 0 && now - doneAt < 4000)
-            Money.centered(g, f, "CONE FILLED!", W / 2, H2 / 3, 4f, 0xFFB388FF);
+        if (doneAt != 0 && now - doneAt < 4000) {
+            Money.centered(g, f, "BOX FILLED!", W / 2, H2 / 3, 4f, 0xFFB388FF);
+            Fx.confetti(g, 0, 0, W, H2, now - doneAt, 90);
+        }
     }
 }

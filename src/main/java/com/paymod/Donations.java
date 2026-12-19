@@ -75,6 +75,7 @@ public final class Donations {
         Heads.remember(user);
         if (Config.d.toasts && amount >= Config.d.minToast) Toasts.add(user, amount);
         if (amount >= 24_000_000L && amount <= 26_000_000L) PayGames.offer("jump", user, amount, false);
+        else if (amount >= 49_000_000L && amount <= 51_000_000L) PayGames.offer("giveaway", user, amount, false);
         else if (amount >= 99_000_000L && amount <= 101_000_000L) PayGames.offer("build", user, amount, false);
         Pet.react(user, amount);
     }
