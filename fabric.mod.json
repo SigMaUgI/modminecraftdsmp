@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "paymod",
+  "version": "${version}",
+  "name": "Utilities Dsmp",
+  "description": "Utilities Dsmp: donation toasts, top donator podium, rainbow screen texts, pay games and the Claudity pet. Client only.",
+  "authors": [
+    "you"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.paymod.PayModClient"
+    ]
+  },
+  "mixins": [
+    "paymod.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
