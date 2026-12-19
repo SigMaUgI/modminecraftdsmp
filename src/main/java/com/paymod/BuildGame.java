@@ -11,6 +11,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -26,7 +28,16 @@ public final class BuildGame {
 
     private static final int R = 15, H = 50, BASE_Y = 190;
     private static final BlockState AMETHYST = Blocks.AMETHYST_BLOCK.defaultBlockState();
-    private static final BlockState GLASS = Blocks.PURPLE_STAINED_GLASS.defaultBlockState();
+    /** Purple glass if this version still has it under a known name, otherwise any glass. */
+    private static final Block GLASS_BLOCK = findGlass();
+    private static final BlockState GLASS = GLASS_BLOCK.defaultBlockState();
+
+    private static Block findGlass() {
+        for (String want : new String[] {"purple_stained_glass", "purple_glass", "glass"})
+            for (Block b : BuiltInRegistries.BLOCK)
+                if (BuiltInRegistries.BLOCK.getKey(b).getPath().equals(want)) return b;
+        return Blocks.STONE;
+    }
 
     private static long[] interior = new long[0], shell = new long[0];
     private static final Set<Long> interiorSet = new HashSet<>();
@@ -125,7 +136,7 @@ public final class BuildGame {
                     for (int dz = -R - 22; dz <= R + 22; dz++) {
                         mp.set(cx + dx, y, cz + dz);
                         BlockState st = lvl.getBlockState(mp);
-                        if (st.is(Blocks.AMETHYST_BLOCK) || st.is(Blocks.PURPLE_STAINED_GLASS))
+                        if (st.is(Blocks.AMETHYST_BLOCK) || st.is(GLASS_BLOCK))
                             lvl.setBlock(mp, Blocks.AIR.defaultBlockState(), 3);
                     }
         }
@@ -202,7 +213,7 @@ public final class BuildGame {
             double dist = 9.0;
             for (double d = 1.0; d <= 9.0; d += 0.5) {
                 Vec3 q = eye.add(look.scale(d));
-                if (lvl.getBlockState(BlockPos.containing(q)).is(Blocks.PURPLE_STAINED_GLASS)) { dist = d; break; }
+                if (lvl.getBlockState(BlockPos.containing(q)).is(GLASS_BLOCK)) { dist = d; break; }
             }
             Vec3 c = eye.add(look.scale(dist));
             int bx = (int) Math.floor(c.x), by = (int) Math.floor(c.y), bz = (int) Math.floor(c.z);

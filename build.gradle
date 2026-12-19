@@ -26,3 +26,45 @@ java {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
 }
+
+// Writes a text report of Minecraft/Fabric classes into build/libs/api-probe.jar so compile problems can be fixed fast.
+tasks.register('apiProbe') {
+    inputs.files(sourceSets.main.compileClasspath)
+    doLast {
+        def cp = sourceSets.main.compileClasspath.files.findAll { it.name.endsWith('.jar') }
+        def cpStr = cp.join(File.pathSeparator)
+        def javap = System.getProperty('java.home') + '/bin/javap'
+        def outDir = new File(layout.buildDirectory.get().asFile, 'libs'); outDir.mkdirs()
+        def sb = new StringBuilder()
+        def classes = [
+            'com.mojang.blaze3d.platform.InputConstants', 'net.minecraft.client.KeyMapping$Category',
+            'net.minecraft.client.gui.components.EditBox', 'net.minecraft.client.gui.components.AbstractWidget',
+            'net.minecraft.client.renderer.RenderPipelines', 'net.minecraft.client.multiplayer.ClientPacketListener',
+            'net.minecraft.client.player.LocalPlayer', 'net.minecraft.client.player.AbstractClientPlayer',
+            'net.minecraft.client.gui.screens.inventory.AbstractContainerScreen',
+            'net.minecraft.world.inventory.AbstractContainerMenu', 'net.minecraft.world.inventory.Slot',
+            'net.minecraft.client.multiplayer.ServerData', 'net.minecraft.core.ClientAsset$Texture',
+            'net.minecraft.client.gui.screens.Screen', 'net.minecraft.world.phys.Vec3',
+            'net.minecraft.client.Minecraft', 'com.mojang.blaze3d.platform.Window',
+            'net.minecraft.world.entity.player.PlayerModelType', 'net.minecraft.client.gui.components.AbstractContainerEventHandler',
+            'net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper',
+            'net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper',
+            'net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents',
+            'net.minecraft.client.gui.screens.inventory.InventoryScreen', 'net.minecraft.network.chat.ClickEvent$RunCommand', 'net.minecraft.network.chat.HoverEvent$ShowText', 'net.minecraft.network.chat.Style', 'net.minecraft.client.multiplayer.MultiPlayerGameMode', 'net.minecraft.world.phys.BlockHitResult', 'net.minecraft.world.entity.player.Player', 'net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents', 'net.minecraft.client.gui.Gui', 'net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl', 'net.minecraft.network.Connection', 'net.minecraft.world.entity.Entity', 'net.minecraft.world.entity.player.Inventory', 'net.minecraft.client.multiplayer.ClientLevel', 'net.minecraft.world.level.Level'
+        ]
+        classes.each { c ->
+            try {
+                def p = new ProcessBuilder(javap, '-public', '-cp', cpStr, c).redirectErrorStream(true).start()
+                def txt = p.inputStream.text; p.waitFor()
+                sb << "===== ${c}\n" << txt.readLines().take(260).join('\n') << '\n'
+            } catch (Exception e) { sb << "===== ${c} FAILED ${e}\n" }
+        }
+        sb << "===== NAME SEARCH\n"
+        def pats = ~/(KeyMapping|KeyBinding|RenderPipelines|ClientCommand|InputConstants|ClientSendMessageEvents|MultiLineEditBox|InventoryScreen|HudElementRegistry)[A-Za-z$]*\.class$/
+        cp.each { jar ->
+            try { new java.util.zip.ZipFile(jar).withCloseable { z -> z.entries().each { e -> if ((e.name =~ pats).find()) sb << "${jar.name}: ${e.name}\n" } } } catch (Exception ex) { }
+        }
+        new File(outDir, 'api-probe.jar').text = sb.toString()
+    }
+}
+compileJava.dependsOn 'apiProbe'

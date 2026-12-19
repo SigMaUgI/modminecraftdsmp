@@ -11,7 +11,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -45,11 +45,11 @@ public class PayModClient implements ClientModInitializer {
         Donations.load();
         TextStore.load();
 
-        menuKey = KeyBindingHelper.registerKeyBinding(
-            new KeyMapping("key.paymod.menu", InputConstants.Type.KEYSYM, InputConstants.KEY_J, KeyMapping.Category.MISC));
+        menuKey = KeyMappingHelper.registerKeyMapping(
+            new KeyMapping("key.paymod.menu", InputConstants.KEY_J, KeyMapping.Category.MISC));
 
-        talkKey = KeyBindingHelper.registerKeyBinding(
-            new KeyMapping("key.paymod.talk", InputConstants.Type.KEYSYM, InputConstants.KEY_V, KeyMapping.Category.MISC));
+        talkKey = KeyMappingHelper.registerKeyMapping(
+            new KeyMapping("key.paymod.talk", InputConstants.KEY_V, KeyMapping.Category.MISC));
         if (Config.d.micOn) Voice.startMic();
 
         ClientReceiveMessageEvents.MODIFY_GAME.register((msg, overlay) -> {
