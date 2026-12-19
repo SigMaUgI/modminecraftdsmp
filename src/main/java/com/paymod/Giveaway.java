@@ -76,6 +76,11 @@ public final class Giveaway {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, pitch));
     }
 
+    /** Some sounds in this version are "Holders" (like the button click). */
+    private static void sound(net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> e, float pitch) {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, pitch));
+    }
+
     // ------------------------------------------------------------------ parsing helpers (used by the menu)
 
     public static int parseSeconds(String in) {
