@@ -56,7 +56,7 @@ public final class TpActions {
             for (String n : new String[] {"handle", "getWindow"}) {
                 try { handle = (long) win.getClass().getMethod(n).invoke(win); break; } catch (Throwable ignored) {}
             }
-            org.lwjgl.glfw.GLFW.glfwSetClipboardString(handle, text);
+            Class.forName("org.lwjgl.glfw.GLFW").getMethod("glfwSetClipboardString", long.class, CharSequence.class).invoke(null, handle, text);
             return;
         } catch (Throwable ignored) {}
         try {
