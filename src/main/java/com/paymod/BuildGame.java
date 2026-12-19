@@ -93,10 +93,11 @@ public final class BuildGame {
 
         // from here on the server hears nothing about where we are or what we do
         PacketGate.block = true;
-        p.setPos(cx + 0.5, BASE_Y + H + 3, cz + 0.5);
+        p.setPos(cx + 0.5, BASE_Y + 8, cz + 0.5);
         p.xo = p.getX(); p.yo = p.getY(); p.zo = p.getZ();
         p.setDeltaMovement(Vec3.ZERO);
         p.setNoGravity(true);
+        p.noPhysics = true;
         p.resetFallDistance();
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.AMETHYST_BLOCK, 64));
         lx = p.getX(); ly = p.getY(); lz = p.getZ();
@@ -119,9 +120,9 @@ public final class BuildGame {
         var lvl = mc.level;
         if (lvl != null) {
             BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
-            for (int dx = -R - 2; dx <= R + 2; dx++)
-                for (int y = BASE_Y - 2; y <= BASE_Y + H + 8; y++)
-                    for (int dz = -R - 2; dz <= R + 2; dz++) {
+            for (int dx = -R - 22; dx <= R + 22; dx++)
+                for (int y = BASE_Y - 14; y <= BASE_Y + H + 26; y++)
+                    for (int dz = -R - 22; dz <= R + 22; dz++) {
                         mp.set(cx + dx, y, cz + dz);
                         BlockState st = lvl.getBlockState(mp);
                         if (st.is(Blocks.AMETHYST_BLOCK) || st.is(Blocks.PURPLE_STAINED_GLASS))
@@ -130,6 +131,7 @@ public final class BuildGame {
         }
         if (p != null) {
             p.setNoGravity(false);
+            p.noPhysics = false;
             p.setDeltaMovement(Vec3.ZERO);
             p.resetFallDistance();
             if (savedInv != null) {
@@ -187,19 +189,32 @@ public final class BuildGame {
         if (!held.is(Items.AMETHYST_BLOCK) || held.getCount() < 32)
             p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.AMETHYST_BLOCK, 64));
 
-        // super fast placing: hold right click, paints a 3x3x3 cube per tick
-        if (o.keyUse.isDown()) {
-            HitResult h = p.pick(16.0, 1.0f, false);
-            BlockPos tgt;
-            if (h.getType() == HitResult.Type.BLOCK && h instanceof BlockHitResult bh) tgt = bh.getBlockPos().relative(bh.getDirection());
-            else tgt = BlockPos.containing(p.getEyePosition().add(p.getLookAngle().scale(5.0)));
+        // stay near the cone
+        double nx = Math.max(cx + 0.5 - (R + 12), Math.min(cx + 0.5 + (R + 12), p.getX()));
+        double ny = Math.max(BASE_Y - 4, Math.min(BASE_Y + H + 12, p.getY()));
+        double nz = Math.max(cz + 0.5 - (R + 12), Math.min(cz + 0.5 + (R + 12), p.getZ()));
+        if (nx != p.getX() || ny != p.getY() || nz != p.getZ()) p.setPos(nx, ny, nz);
+
+        // SUPER FAST PLACING: hold right click = a big paint ball (radius 4) fills everything where you look
+        if (o.keyUse.isDown() && mc.gui.screen() == null) {
+            Vec3 eye = p.getEyePosition();
+            Vec3 look = p.getLookAngle();
+            double dist = 9.0;
+            for (double d = 1.0; d <= 9.0; d += 0.5) {
+                Vec3 q = eye.add(look.scale(d));
+                if (lvl.getBlockState(BlockPos.containing(q)).is(Blocks.PURPLE_STAINED_GLASS)) { dist = d; break; }
+            }
+            Vec3 c = eye.add(look.scale(dist));
+            int bx = (int) Math.floor(c.x), by = (int) Math.floor(c.y), bz = (int) Math.floor(c.z);
+            BlockPos.MutableBlockPos mp2 = new BlockPos.MutableBlockPos();
             int placed = 0;
-            for (int dx = -1; dx <= 1; dx++)
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dz = -1; dz <= 1; dz++) {
-                        BlockPos pos = tgt.offset(dx, dy, dz);
-                        if (interiorSet.contains(pos.asLong()) && lvl.getBlockState(pos).isAir()) {
-                            lvl.setBlock(pos, AMETHYST, 3);
+            for (int dx = -4; dx <= 4; dx++)
+                for (int dy = -4; dy <= 4; dy++)
+                    for (int dz = -4; dz <= 4; dz++) {
+                        if (dx * dx + dy * dy + dz * dz > 17) continue;
+                        mp2.set(bx + dx, by + dy, bz + dz);
+                        if (interiorSet.contains(mp2.asLong()) && lvl.getBlockState(mp2).isAir()) {
+                            lvl.setBlock(mp2, AMETHYST, 3);
                             placed++;
                         }
                     }
@@ -262,7 +277,7 @@ public final class BuildGame {
             g.fillGradient(px + 10, py + 80, px + 10 + (int) (bw * Math.min(1.0, total == 0 ? 0 : filled / (double) total)), py + 92, 0xFFC9A6FF, 0xFF8A5CF5);
             Money.centered(g, f, pct + "%", px + pw / 2, py + 98, 1.6f, 0xFFFFFFFF);
             g.centeredText(f, String.format("%,d / %,d blocks", filled, total), px + pw / 2, py + 118, 0xFFCCCCDD);
-            g.centeredText(f, "Hold right click = place fast", px + pw / 2, py + 130, 0xFF9999BB);
+            g.centeredText(f, "HOLD RIGHT CLICK = paint blocks fast", px + pw / 2, py + 130, 0xFFB388FF);
             g.centeredText(f, "WASD fly, Space up, Shift down, Ctrl fast", px + pw / 2, py + 140, 0xFF9999BB);
 
             long intro = now - startAt;
@@ -271,7 +286,7 @@ public final class BuildGame {
                 Money.centered(g, f, "BUILD CHALLENGE", W / 2, H2 / 4, 3f, (a << 24) | 0xB388FF);
                 g.centeredText(f, donor + " paid you", W / 2, H2 / 4 + 32, (a << 24) | 0xFFFFFF);
                 Money.drawCentered(g, f, amount, W / 2, H2 / 4 + 44, 2f, (a << 24) | 0xFFFFFF);
-                g.centeredText(f, "Fill the whole glass cone with amethyst", W / 2, H2 / 4 + 66, (a << 24) | 0xDDDDEE);
+                g.centeredText(f, "You are inside the cone. Hold right click and fill it!", W / 2, H2 / 4 + 66, (a << 24) | 0xDDDDEE);
             }
         }
         if (doneAt != 0 && now - doneAt < 4000)
