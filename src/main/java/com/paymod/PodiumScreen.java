@@ -2,7 +2,7 @@ package com.paymod;
 
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
@@ -14,7 +14,7 @@ public class PodiumScreen extends Screen {
     public PodiumScreen() { super(Component.literal("Top Donators")); }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float dt) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
         g.fillGradient(0, 0, width, height, 0xE0100C30, 0xF0000000);
         long now = System.currentTimeMillis();
         for (int i = 0; i < 40; i++) {
@@ -49,7 +49,7 @@ public class PodiumScreen extends Screen {
                 g.pose().pushMatrix();
                 g.pose().translate(cx - bs / 2f, by);
                 g.pose().scale(bs / 16f, bs / 16f);
-                g.renderItem(stack, 0, 0);
+                g.item(stack, 0, 0);
                 g.pose().popMatrix();
             }
             int topY = base - n * bs;
@@ -71,8 +71,8 @@ public class PodiumScreen extends Screen {
             }
             int ty = hy - 12;
             Rainbow.drawCentered(g, font, total, cx, ty, 1.2f);
-            g.drawCenteredString(font, name, cx, ty - 11, colors[place]);
-            g.drawCenteredString(font, labels[place], cx, ty - 22, colors[place]);
+            g.centeredText(font, name, cx, ty - 11, colors[place]);
+            g.centeredText(font, labels[place], cx, ty - 22, colors[place]);
         }
     }
 

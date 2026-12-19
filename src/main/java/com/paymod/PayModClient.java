@@ -1,11 +1,10 @@
 package com.paymod;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
 
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import java.util.function.Supplier;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -40,7 +39,6 @@ public class PayModClient implements ClientModInitializer {
         }
 
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("paymod", "hud"), (g, dt) -> {
-            if (Minecraft.getInstance().options.hideGui) return;
             TextStore.render(g);
             Toasts.render(g);
             JumpGame.render(g);
@@ -48,10 +46,10 @@ public class PayModClient implements ClientModInitializer {
 
         ClientTickEvents.START_CLIENT_TICK.register(JumpGame::tick);
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            if (pending != null && mc.screen == null) {
+            if (pending != null && mc.gui.screen() == null) {
                 Screen s = pending.get();
                 pending = null;
-                mc.setScreen(s);
+                mc.gui.setScreen(s);
             }
         });
 
@@ -65,19 +63,19 @@ public class PayModClient implements ClientModInitializer {
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, ctx) -> {
             for (String n : new String[] {"topdonate", "Topdonate"})
-                dispatcher.register(literal(n).executes(c -> { pending = PodiumScreen::new; return 1; }));
+                dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal(n).executes(c -> { pending = PodiumScreen::new; return 1; }));
             for (String n : new String[] {"texts", "Texts"})
-                dispatcher.register(literal(n).executes(c -> { pending = TextsScreen::new; return 1; }));
+                dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal(n).executes(c -> { pending = TextsScreen::new; return 1; }));
             for (String n : new String[] {"paygames", "Paygames"})
-                dispatcher.register(literal(n).executes(c -> {
+                dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal(n).executes(c -> {
                     JumpGame.enabled = !JumpGame.enabled;
                     c.getSource().sendFeedback(Component.literal("Pay games " + (JumpGame.enabled ? "ON" : "OFF")));
                     return 1;
                 }));
             // test without real payments:  /paytest Steve 25000000
-            dispatcher.register(literal("paytest")
-                .then(argument("user", StringArgumentType.word())
-                    .then(argument("amount", LongArgumentType.longArg(1))
+            dispatcher.register(LiteralArgumentBuilder.<FabricClientCommandSource>literal("paytest")
+                .then(RequiredArgumentBuilder.<FabricClientCommandSource, String>argument("user", StringArgumentType.word())
+                    .then(RequiredArgumentBuilder.<FabricClientCommandSource, Long>argument("amount", LongArgumentType.longArg(1))
                         .executes(c -> {
                             Donations.handle(StringArgumentType.getString(c, "user"), LongArgumentType.getLong(c, "amount"));
                             return 1;

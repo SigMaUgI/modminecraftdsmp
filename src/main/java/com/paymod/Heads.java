@@ -3,10 +3,10 @@ package com.paymod;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.util.UUIDUtil;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.world.entity.player.PlayerSkin;
 
 public final class Heads {
@@ -22,13 +22,13 @@ public final class Heads {
         if (info != null) CACHE.put(name.toLowerCase(), info.getSkin());
     }
 
-    public static void draw(GuiGraphics g, String name, int x, int y, int size) {
+    public static void draw(GuiGraphicsExtractor g, String name, int x, int y, int size) {
         PlayerSkin skin = CACHE.get(name.toLowerCase());
         if (skin == null) {
             remember(name);
             skin = CACHE.get(name.toLowerCase());
         }
         if (skin == null) skin = DefaultPlayerSkin.get(UUIDUtil.createOfflinePlayerUUID(name));
-        PlayerFaceRenderer.draw(g, skin, x, y, size);
+        PlayerFaceExtractor.extractRenderState(g, skin, x, y, size);
     }
 }

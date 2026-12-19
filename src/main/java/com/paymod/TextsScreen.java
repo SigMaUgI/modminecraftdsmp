@@ -2,13 +2,12 @@ package com.paymod;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /** Multi-line rainbow text editor. Enter = next line, Done = go place it. */
 public class TextsScreen extends Screen {
@@ -27,16 +26,16 @@ public class TextsScreen extends Screen {
         for (StringBuilder sb : lines) out.add(sb.toString());
         while (!out.isEmpty() && out.getLast().isBlank()) out.removeLast();
         if (out.isEmpty()) { onClose(); return; }
-        minecraft.setScreen(new PlaceScreen(out));
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new PlaceScreen(out));
     }
 
     @Override
     public boolean keyPressed(KeyEvent e) {
-        if (e.key() == GLFW.GLFW_KEY_ENTER || e.key() == GLFW.GLFW_KEY_KP_ENTER) {
+        if (e.key() == 257 || e.key() == 335) {
             if (lines.size() < 12) lines.add(new StringBuilder());
             return true;
         }
-        if (e.key() == GLFW.GLFW_KEY_BACKSPACE) {
+        if (e.key() == 259) {
             StringBuilder cur = lines.getLast();
             if (cur.length() > 0) cur.deleteCharAt(cur.length() - 1);
             else if (lines.size() > 1) lines.removeLast();
@@ -53,8 +52,8 @@ public class TextsScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float dt) {
-        super.render(g, mx, my, dt);
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
+        super.extractRenderState(g, mx, my, dt);
         Rainbow.drawCentered(g, font, "Type your text - Enter = new line", width / 2, 20, 1.5f);
         int bx = width / 2 - 170, by = 50, bw = 340, bh = height - 100;
         g.fill(bx - 2, by - 2, bx + bw + 2, by + bh + 2, Rainbow.color(System.currentTimeMillis() / 1500.0));

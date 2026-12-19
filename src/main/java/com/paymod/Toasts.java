@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 
@@ -31,7 +31,7 @@ public final class Toasts {
         if (t >= 3) mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f));
     }
 
-    public static void render(GuiGraphics g) {
+    public static void render(GuiGraphicsExtractor g) {
         long now = System.currentTimeMillis();
         ACTIVE.removeIf(t -> now - t.start > holdMs(t) + 900);
         Font f = Minecraft.getInstance().font;
@@ -55,7 +55,7 @@ public final class Toasts {
 
     private static double easeOut(double x) { return 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3); }
 
-    private static void drawToast(GuiGraphics g, Font f, Toast t, int x, int y, int w, int h, long now) {
+    private static void drawToast(GuiGraphicsExtractor g, Font f, Toast t, int x, int y, int w, int h, long now) {
         int border = switch (t.tier) {
             case 1 -> 0xFFFFD700;
             case 2 -> 0xFF4AEDD9;
@@ -82,7 +82,7 @@ public final class Toasts {
         int tx = x + head + 14;
         String title = t.tier >= 4 ? "MEGA DONATION!!" : t.tier >= 3 ? "HUGE DONATION!" : "NEW DONATION!";
         Rainbow.draw(g, f, title, tx, y + 5, 0.9f);
-        g.drawString(f, t.user, tx, y + 17, 0xFFFFFFFF, true);
+        g.text(f, t.user, tx, y + 17, 0xFFFFFFFF, true);
         float s = 1.4f + t.tier * 0.1f;
         String amt = "$" + Donations.fmt(t.amount);
         if (t.tier >= 3) Rainbow.draw(g, f, amt, tx, y + 29, s);
@@ -90,7 +90,7 @@ public final class Toasts {
             g.pose().pushMatrix();
             g.pose().translate(tx, y + 29);
             g.pose().scale(s, s);
-            g.drawString(f, amt, 0, 0, t.tier == 2 ? 0xFF4AEDD9 : 0xFFFFD700, true);
+            g.text(f, amt, 0, 0, t.tier == 2 ? 0xFF4AEDD9 : 0xFFFFD700, true);
             g.pose().popMatrix();
         }
     }

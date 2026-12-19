@@ -3,7 +3,7 @@ package com.paymod;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 
@@ -76,7 +76,7 @@ public final class JumpGame {
 
     // ---------------------------------------------------------------- drawing
 
-    private static void line(GuiGraphics g, float x1, float y1, float x2, float y2, int th, int c) {
+    private static void line(GuiGraphicsExtractor g, float x1, float y1, float x2, float y2, int th, int c) {
         int steps = (int) Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
         steps = Math.max(1, steps);
         for (int i = 0; i <= steps; i++) {
@@ -87,7 +87,7 @@ public final class JumpGame {
     }
 
     /** open: 0 = arms/legs together, 1 = arms up, legs apart. cx = center x, top = top y. */
-    private static void jack(GuiGraphics g, float cx, float top, float s, float open, int color, int th) {
+    private static void jack(GuiGraphicsExtractor g, float cx, float top, float s, float open, int color, int th) {
         float hop = -open * 4 * s / 2f;
         float y = top + hop;
         int hs = Math.max(4, (int) (9 * s));
@@ -103,7 +103,7 @@ public final class JumpGame {
         }
     }
 
-    public static void render(GuiGraphics g) {
+    public static void render(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         Font f = mc.font;
         long now = System.currentTimeMillis();
@@ -129,7 +129,7 @@ public final class JumpGame {
             g.fill(bx + 1, by + 122, bx + 1 + bw, by + 130, 0xFF222222);
             g.fill(bx + 1, by + 122, bx + 1 + (int) (bw * (1 - left / (double) COOLDOWN)), by + 130,
                 left > 0 ? 0xFFFF5555 : 0xFF55FF55);
-            g.drawCenteredString(f, left > 0 ? String.format("wait %.1fs", left / 1000.0) : "JUMP!", bx + 46, by + 113, 0xFFFFFFFF);
+            g.centeredText(f, left > 0 ? String.format("wait %.1fs", left / 1000.0) : "JUMP!", bx + 46, by + 113, 0xFFFFFFFF);
             g.fill(0, 0, W, 3, Rainbow.at(0));
             g.fill(0, H - 3, W, H, Rainbow.at(10));
         }

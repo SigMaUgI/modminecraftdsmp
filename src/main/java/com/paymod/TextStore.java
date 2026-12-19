@@ -9,7 +9,7 @@ import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** Rainbow texts placed on the screen. Positions are stored as fractions of the screen. */
 public final class TextStore {
@@ -46,7 +46,7 @@ public final class TextStore {
         save();
     }
 
-    public static void drawLines(GuiGraphics g, List<String> lines, int x, int y) {
+    public static void drawLines(GuiGraphicsExtractor g, List<String> lines, int x, int y) {
         Font f = Minecraft.getInstance().font;
         int idx = 0;
         for (int i = 0; i < lines.size(); i++) {
@@ -54,13 +54,13 @@ public final class TextStore {
             int cx = x;
             for (int k = 0; k < line.length(); k++) {
                 String c = String.valueOf(line.charAt(k));
-                g.drawString(f, c, cx, y + i * 10, Rainbow.at(idx++), true);
+                g.text(f, c, cx, y + i * 10, Rainbow.at(idx++), true);
                 cx += f.width(c);
             }
         }
     }
 
-    public static void render(GuiGraphics g) {
+    public static void render(GuiGraphicsExtractor g) {
         int W = g.guiWidth(), H = g.guiHeight();
         for (Placed p : texts) drawLines(g, p.lines, (int) (p.fx * W), (int) (p.fy * H));
     }

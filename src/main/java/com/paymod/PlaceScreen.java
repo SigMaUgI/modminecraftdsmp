@@ -1,7 +1,7 @@
 package com.paymod;
 
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -16,10 +16,10 @@ public class PlaceScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics g, int mx, int my, float dt) { /* keep the world visible */ }
+    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float dt) { /* keep the world visible */ }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float dt) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float dt) {
         Rainbow.drawCentered(g, font, "Left-click to place your text  (Esc = cancel)", width / 2, 12, 1f);
         TextStore.drawLines(g, lines, mx, my);
     }
