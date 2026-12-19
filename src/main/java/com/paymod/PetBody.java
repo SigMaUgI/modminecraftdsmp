@@ -5,7 +5,6 @@ import java.lang.reflect.Method;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -56,8 +55,23 @@ public final class PetBody {
         } catch (Exception ignored) {}
     }
 
+    /** Finds an entity type by name through the game's registry (all reflection, so it can never fail to compile). */
+    private static Object findType(String path) throws Exception {
+        Class<?> reg = Class.forName("net.minecraft.core.registries.BuiltInRegistries");
+        Object registry = reg.getField("ENTITY_TYPE").get(null);
+        Method getKey = null;
+        for (Method m : registry.getClass().getMethods())
+            if (m.getName().equals("getKey") && m.getParameterCount() == 1) { getKey = m; break; }
+        if (getKey == null) throw new IllegalStateException("registry has no getKey");
+        for (Object t : (Iterable<?>) registry) {
+            Object id = getKey.invoke(registry, t);
+            if (id != null && id.toString().endsWith(":" + path)) return t;
+        }
+        throw new IllegalStateException("entity type not found: " + path);
+    }
+
     private static Entity create(Minecraft mc) throws Exception {
-        EntityType<?> type = EntityType.ALLAY;
+        Object type = findType("allay");
         Object level = mc.level;
         for (Method m : type.getClass().getMethods()) {
             if (!m.getName().equals("create")) continue;
