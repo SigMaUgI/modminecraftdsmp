@@ -2,6 +2,6 @@
   "required": false,
   "package": "com.paymod.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["EntityMixin", "GuiMixin", "PacketGateMixin", "HumanoidModelMixin"],
+  "client": ["EntityMixin", "GuiMixin", "PacketGateMixin", "HumanoidModelMixin", "AbstractWidgetMixin"],
   "injectors": { "defaultRequire": 0 }
 }

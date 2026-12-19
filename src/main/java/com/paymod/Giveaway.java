@@ -289,7 +289,11 @@ public final class Giveaway {
         long now = System.currentTimeMillis();
         int W = g.guiWidth(), H = g.guiHeight();
         switch (phase) {
-            case JOINING -> { banner(g, f, W, now); popup(g, f, W, now); }
+            case JOINING -> {
+                banner(g, f, W, now);
+                if (fromPayGame) PayGames.payerChip(g, W / 2 - 100, 88, host, total);
+                popup(g, f, W, now);
+            }
             case SPINNING, WON -> wheelScreen(g, f, W, H, now);
             case PAUSED -> {
                 int w = 330, x = W / 2 - w / 2;
@@ -307,6 +311,7 @@ public final class Giveaway {
             case DONE -> summary(g, f, W, H, now);
             default -> {}
         }
+        if (fromPayGame && phase != Phase.JOINING && phase != Phase.DONE) PayGames.payerChip(g, 6, 6, host, total);
     }
 
     private static void banner(GuiGraphicsExtractor g, Font f, int W, long now) {
@@ -329,7 +334,7 @@ public final class Giveaway {
 
     /** "+Name" pops up for 2 seconds, then the next one. With nobody joined it just waits. */
     private static void popup(GuiGraphicsExtractor g, Font f, int W, long now) {
-        int y = 92;
+        int y = 112;
         if (popName == null) {
             if (joined.isEmpty()) {
                 String s = "waiting for someone to join" + ".".repeat(1 + (int) ((now / 400) % 3));

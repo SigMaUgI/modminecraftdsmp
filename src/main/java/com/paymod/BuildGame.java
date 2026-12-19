@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * $100M = a bedrock box high in the sky: 10 x 10 wide and 20 tall. You are teleported inside it and WALK like normal
- * (gravity, jumping, no flying). Fill the whole inside with amethyst, one block per click, only within your normal reach.
+ * (gravity, jumping, no flying). Fill the TOP layer (a block high up counts everything below it), only within your reach. Hold right click to build super fast.
  * Climb by jumping and placing blocks under your feet.
  * 100% client side: the server never hears about the movement or the blocks, so for the server you stay where you were.
  */
@@ -194,29 +194,37 @@ public final class BuildGame {
                 if (!blocked) {
                     lvl.setBlock(target, AMETHYST, 3);
                     mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_PLACE, 0.9f + (tickN % 5) * 0.05f));
-                    placeCd = 1;
+                    placeCd = 0;
                 }
             }
         }
 
-        if (tickN++ % 8 == 0) scan(lvl);
-        if (total > 0 && filled * 100L >= total * 99L) { end(true, true); return; }
+        if (tickN++ % 2 == 0) scan(lvl);
+        if (total > 0 && filled >= total) { end(true, true); return; }
         lx = p.getX(); ly = p.getY(); lz = p.getZ();
     }
 
+    /**
+     * Counts progress by column: the highest amethyst in a column counts as if everything under it was placed.
+     * The game is done when every column reaches the top layer. Anything above the ceiling is removed.
+     */
     private static void scan(net.minecraft.client.multiplayer.ClientLevel lvl) {
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         int n = 0, top = 0;
-        for (int y = 0; y < H; y++) {
-            int row = 0;
-            for (int dx = LO; dx <= HI; dx++)
-                for (int dz = LO; dz <= HI; dz++) {
-                    mp.set(cx + dx, BASE_Y + y, cz + dz);
-                    if (lvl.getBlockState(mp).is(Blocks.AMETHYST_BLOCK)) row++;
+        for (int dx = LO; dx <= HI; dx++)
+            for (int dz = LO; dz <= HI; dz++) {
+                for (int y = BASE_Y + H; y < BASE_Y + H + WALL_EXTRA; y++) {          // can't build above the box
+                    mp.set(cx + dx, y, cz + dz);
+                    if (lvl.getBlockState(mp).is(Blocks.AMETHYST_BLOCK)) lvl.setBlock(mp, AIR, 3);
                 }
-            n += row;
-            if (row > 0) top = y + 1;
-        }
+                int h = 0;
+                for (int y = H - 1; y >= 0; y--) {
+                    mp.set(cx + dx, BASE_Y + y, cz + dz);
+                    if (lvl.getBlockState(mp).is(Blocks.AMETHYST_BLOCK)) { h = y + 1; break; }
+                }
+                n += h;
+                if (h > top) top = h;
+            }
         filled = n;
         topLayer = top;
     }
@@ -257,7 +265,8 @@ public final class BuildGame {
         int W = g.guiWidth(), H2 = g.guiHeight();
 
         if (active) {
-            int pw = 178, ph = 176, px = W - pw - 12, py = H2 / 2 - ph / 2;
+            int pw = 220, ph = 176, px = W - pw - 12, py = H2 / 2 - ph / 2;
+            PayGames.payerChip(g, px - 2, py - 26, donor, amount);
             panel(g, px, py, pw, ph, 0xFFB388FF);
             Fx.sparkles(g, px, py, pw, ph, 6, now);
             Money.centered(g, f, "BUILD CHALLENGE", px + pw / 2, py + 8, 1.2f, 0xFFB388FF);
@@ -271,24 +280,24 @@ public final class BuildGame {
             g.fill(bx, by + bh - 1, bx + bw, by + bh, 0xFF000000);   // bedrock floor
 
             int pct = total == 0 ? 0 : (int) Math.min(100, filled * 100L / total);
-            Money.centered(g, f, pct + "%", px + 108, py + 34, 2.4f, 0xFFFFFFFF);
-            g.centeredText(f, "Height " + topLayer + " / " + H, px + 108, py + 62, 0xFFE0D0FF);
-            g.centeredText(f, String.format("%,d / %,d", filled, total), px + 108, py + 76, 0xFFCCCCDD);
-            g.centeredText(f, "blocks", px + 108, py + 88, 0xFF9999BB);
+            Money.centered(g, f, pct + "%", px + 140, py + 34, 2.4f, 0xFFFFFFFF);
+            Money.centered(g, f, "Height " + topLayer + " / " + H, px + 140, py + 62, 1.0f, 0xFFE0D0FF);
+            Money.centered(g, f, String.format("%,d / %,d", filled, total), px + 140, py + 76, 1.0f, 0xFFFFFFFF);
+            Money.centered(g, f, "counted", px + 140, py + 88, 1.0f, 0xFFE0D0FF);
 
             int bar = pw - 20;
             g.fill(px + 10, py + 134, px + 10 + bar, py + 144, 0xFF222233);
             g.fillGradient(px + 10, py + 134, px + 10 + (int) (bar * Math.min(1.0, total == 0 ? 0 : filled / (double) total)), py + 144, 0xFFC9A6FF, 0xFF8A5CF5);
-            g.centeredText(f, "RIGHT CLICK = place 1 block (reach 5)", px + pw / 2, py + 150, 0xFFB388FF);
-            g.centeredText(f, "Jump + place under you to climb", px + pw / 2, py + 161, 0xFF9999BB);
+            Money.centered(g, f, "HOLD RIGHT CLICK = build fast (reach 5)", px + pw / 2, py + 150, 1.0f, 0xFFB388FF);
+            Money.centered(g, f, "Fill the top layer = done!", px + pw / 2, py + 161, 1.0f, 0xFFE0D0FF);
 
             long intro = now - startAt;
             if (intro < 3800) {
                 int a = (int) (255 * Math.min(1.0, (3800 - intro) / 900.0));
                 Money.centered(g, f, "BUILD CHALLENGE", W / 2, H2 / 4, 3f, (a << 24) | 0xB388FF);
-                g.centeredText(f, donor + " paid you", W / 2, H2 / 4 + 32, (a << 24) | 0xFFFFFF);
+                Money.centered(g, f, donor + " paid you", W / 2, H2 / 4 + 32, 1.0f, (a << 24) | 0xFFFFFF);
                 Money.drawCentered(g, f, amount, W / 2, H2 / 4 + 44, 2f, (a << 24) | 0xFFFFFF);
-                g.centeredText(f, "Fill the whole bedrock box with amethyst. Walk, jump and build up!", W / 2, H2 / 4 + 66, (a << 24) | 0xDDDDEE);
+                Money.centered(g, f, "Build up and fill the TOP layer. A high block counts everything under it!", W / 2, H2 / 4 + 66, 1.0f, (a << 24) | 0xDDDDEE);
             }
         }
         if (doneAt != 0 && now - doneAt < 4000) {

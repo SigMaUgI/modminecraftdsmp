@@ -130,6 +130,7 @@ public final class JumpGame {
             float open = lastJump == 0 ? 0 : (since < 700 ? (float) Math.sin(Math.PI * since / 700.0) : 0);
             int pw = 166, ph = 208;
             int px = W - pw - 12, py = H / 2 - ph / 2;
+            PayGames.payerChip(g, px - 2, py - 26, donor, amount);
             panel(g, px, py, pw, ph, 0xFFFFD700);
             Money.centered(g, f, "JUMPING JACKS", px + pw / 2, py + 8, 1.2f, 0xFFFFD700);
             Doll.draw(g, px + pw / 2f, py + 26, 3f, open);
@@ -147,7 +148,7 @@ public final class JumpGame {
             g.fill(px + 10, py + 176, px + 10 + bw, py + 184, 0xFF222233);
             g.fill(px + 10, py + 176, px + 10 + (int) (bw * (1 - left / (double) COOLDOWN)), py + 184,
                 left > 0 ? 0xFFFF5555 : 0xFF55FF55);
-            g.centeredText(f, left > 0 ? String.format("wait %.1fs", left / 1000.0) : "JUMP!", px + pw / 2, py + 190,
+            Money.centered(g, f, left > 0 ? String.format("wait %.1fs", left / 1000.0) : "JUMP!", px + pw / 2, py + 190, 1f,
                 left > 0 ? 0xFFFFAAAA : 0xFF55FF55);
 
             long intro = now - startAt;

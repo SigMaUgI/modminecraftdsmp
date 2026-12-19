@@ -101,6 +101,7 @@ public class MenuScreen extends Screen {
                 button("Test: jumping jacks ($25M)", () -> { Minecraft.getInstance().gui.setScreen(null); PayGames.offer("jump", "Test", 25_000_000L, true); }, "Try it without a payment");
                 button("Test: giveaway ($50M)", () -> { Minecraft.getInstance().gui.setScreen(null); PayGames.offer("giveaway", "Test", 50_000_000L, true); }, "5 winners, 2 minutes to join");
                 button("Test: build box ($100M)", () -> { Minecraft.getInstance().gui.setScreen(null); PayGames.offer("build", "Test", 100_000_000L, true); }, "Client-side only: the server does not see it. Walk, jump and place amethyst inside a 10x10x20 bedrock box");
+                button("Test: /tpauto ($250M) - sends it", () -> { Minecraft.getInstance().gui.setScreen(null); TpActions.offerTpAuto(); }, "Really runs /tpauto, same as getting paid $250M");
                 button("Test: /tpa menu ($500M)", () -> { Minecraft.getInstance().gui.setScreen(null); TpActions.offerTpa("Test"); }, "Opens the Accept / Later / No window");
                 button("Stop everything and clear the line", PayGames::stopAll, "Ends the game, brings you back and unlocks your camera");
             }
@@ -176,7 +177,13 @@ public class MenuScreen extends Screen {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
+    private static long lastClick;
+
+    /** One click sound, never more than one every 150 ms. */
     private void click() {
+        long now = System.currentTimeMillis();
+        if (now - lastClick < 150) return;
+        lastClick = now;
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
     }
 

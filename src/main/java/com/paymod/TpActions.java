@@ -4,6 +4,10 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayDeque;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -41,6 +45,22 @@ public final class TpActions {
             String u = tpaQueue.poll();
             mc.gui.setScreen(new TpaScreen(u));
         }
+    }
+
+    /** Icon for the top-left list: $250M = /tpauto, $500M = /tpa window. */
+    public static void drawIcon(GuiGraphicsExtractor g, int x, int y, boolean tpa) {
+        Font f = Minecraft.getInstance().font;
+        long now = System.currentTimeMillis();
+        int w = 156, h = 44, border = tpa ? 0xFF55DDFF : 0xFFFF9BD2;
+        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, border);
+        g.fillGradient(x, y, x + w, y + h, 0xE0201838, 0xE00A0614);
+        g.fill(x, y, x + w, y + 1, 0x40FFFFFF);
+        int bob = (int) (Math.sin(now / 300.0) * 2);
+        g.item(new ItemStack(Items.ENDER_PEARL), x + 10, y + 14 + bob);
+        Fx.sparkles(g, x + 4, y + 4, 32, 36, 4, now);
+        Money.text(g, f, tpa ? "$500M" : "$250M", x + 40, y + 5, 1.3f, Money.GREEN);
+        g.text(f, tpa ? "= TELEPORT (/tpa)" : "= /tpauto", x + 40, y + 19, 0xFFFFFFFF, true);
+        g.text(f, tpa ? "Accept / Later / No" : "auto teleport on", x + 40, y + 31, border, true);
     }
 
     public static void copy(String text) {
